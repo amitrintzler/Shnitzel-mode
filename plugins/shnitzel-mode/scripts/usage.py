@@ -6,7 +6,8 @@
   usage.py report --json         the same rows as JSON
 
 Records only counts and labels: skill or command name, playbook file name, stated effort tier, model,
-session id. Never prompts, code, tool input, file contents or reasoning. Turn it off with
+session id, turn id and timing, stop reason, and tool names with their success and duration (trace-*.jsonl).
+Never prompts, code, tool input, tool output, file contents or reasoning. Turn it off with
 `touch ~/.agents/shnitzel/usage.off` or SHNITZEL_USAGE=off.
 """
 import argparse
@@ -77,8 +78,25 @@ def measure(usage):
     return row
 
 
-def scan(path, session, context, subagent, cursors):
-    """Read new complete lines of one transcript and return (events, context). Updates the cursor file."""
+def turn_of(entry, session):
+    """A short stable turn id from the prompt's transcript uuid; the timestamp marks the turn start."""
+    seed = str(entry.get('promptId') or entry.get('uuid') or entry.get('timestamp') or now())
+    return {'turn_id': hashlib.sha256((str(session) + seed).encode()).hexdigest()[:12],
+            'turn_at': entry.get('timestamp') or now()}
+
+
+def elapsed_ms(start, end):
+    try:
+        a = datetime.fromisoformat(str(start).replace('Z', '+00:00'))
+        b = datetime.fromisoformat(str(end).replace('Z', '+00:00'))
+    except ValueError:
+        return None
+    return max(0, int((b - a).total_seconds() * 1000))
+
+
+def scan(path, session, context, subagent, cursors, spans=None):
+    """Read new complete lines of one transcript and return (events, context). Updates the cursor file.
+    Tool spans (name, success, duration; never input or output) are appended to `spans` when given."""
     path = Path(path)
     cursor_file = cursors / (hashlib.sha256(str(path).encode()).hexdigest()[:20] + '.json')
     try:
@@ -98,6 +116,7 @@ def scan(path, session, context, subagent, cursors):
         data = stream.read()
     end = data.rfind(b'\n') + 1
     events, pending = {}, dict(cursor.get('pending') or {})
+    tools = dict(cursor.get('tools') or {})  # tool_use id -> [name, sent at, turn id, feature]
     for raw in data[:end].splitlines():
         try:
             entry = json.loads(raw)
@@ -112,17 +131,25 @@ def scan(path, session, context, subagent, cursors):
             if isinstance(content, list) and any(isinstance(b, dict) and b.get('type') == 'tool_result' for b in content):
                 # A skill or playbook counts once its load succeeded, not when it was requested.
                 for b in content:
-                    if isinstance(b, dict) and b.get('type') == 'tool_result' and not b.get('is_error'):
+                    if not isinstance(b, dict) or b.get('type') != 'tool_result':
+                        continue
+                    if not b.get('is_error'):
                         ctx.update(pending.pop(b.get('tool_use_id'), {}))
+                    sent = tools.pop(b.get('tool_use_id'), None)
+                    if sent and spans is not None:
+                        spans.append({'version': 1, 'kind': 'tool', 'at': entry.get('timestamp') or now(),
+                                      'session_id': session, 'turn_id': sent[2], 'feature': sent[3] or 'unattributed',
+                                      'tool': sent[0], 'ok': not b.get('is_error'), 'subagent': side,
+                                      'duration_ms': elapsed_ms(sent[1], entry.get('timestamp'))})
                 continue
             text = text_of(content)
             command = COMMAND.search(text)
             if command and label(command.group(1)):
                 if not side:
-                    ctx = {}
+                    ctx = turn_of(entry, session)
                 ctx['feature'] = label(command.group(1))
             elif not side and not entry.get('isMeta') and text.strip() and not text.lstrip().startswith('<local-command'):
-                ctx = {}  # a new prompt starts a new turn with nothing attributed yet
+                ctx = turn_of(entry, session)  # a new prompt starts a new turn with nothing attributed yet
             continue
         if entry.get('type') != 'assistant':
             continue
@@ -142,10 +169,13 @@ def scan(path, session, context, subagent, cursors):
                              'run_id': session, 'session_id': session, 'runtime': 'claude', 'source': 'claude_code_hook',
                              'measured': True, 'model': str(model)[:80], 'subagent': side,
                              'feature': ctx.get('feature') or 'unattributed', 'tier': ctx.get('tier'),
-                             'playbook': ctx.get('playbook')}
+                             'playbook': ctx.get('playbook'), 'turn_id': ctx.get('turn_id'),
+                             'turn_at': ctx.get('turn_at')}
                     events[key] = event
                 # Claude Code writes one line per content block with the same id; the last carries final usage.
                 event.update(measure(usage))
+                if message.get('stop_reason'):
+                    event['stop_reason'] = str(message['stop_reason'])[:40]
         # A message is charged to what was active when it was sent; what it loads applies afterwards.
         for block in blocks:
             if not isinstance(block, dict) or block.get('type') != 'tool_use':
@@ -165,7 +195,11 @@ def scan(path, session, context, subagent, cursors):
                     change = {'playbook': label(playbook.group(1))}
             if change and block.get('id'):
                 pending[block['id']] = change
-    cursor = {'offset': offset + end, 'context': ctx, 'pending': dict(list(pending.items())[-20:])}
+            if block.get('id') and label(block.get('name')):
+                tools[block['id']] = [label(block.get('name')), entry.get('timestamp') or now(),
+                                      ctx.get('turn_id'), ctx.get('feature')]
+    cursor = {'offset': offset + end, 'context': ctx, 'pending': dict(list(pending.items())[-20:]),
+              'tools': dict(list(tools.items())[-200:])}
     tmp = cursor_file.with_suffix('.tmp')
     tmp.write_text(json.dumps(cursor))
     tmp.replace(cursor_file)
@@ -189,19 +223,24 @@ def hook(stdin=sys.stdin):
         with (base / '.lock').open('a') as lock:
             if fcntl:
                 fcntl.flock(lock, fcntl.LOCK_EX)
-            events, ctx = scan(main, session, None, False, cursors) if main and Path(main).is_file() else ([], {})
+            spans = []
+            events, ctx = scan(main, session, None, False, cursors, spans) if main and Path(main).is_file() else ([], {})
             agents = [Path(agent)] if agent and agent != main and Path(agent).is_file() else []
             if main:
                 # Subagent transcripts can still be written after their SubagentStop (background agents),
                 # so every Stop also picks up what is new in this session's subagent files.
                 agents += sorted(p for p in (Path(main).with_suffix('') / 'subagents').glob('*.jsonl') if p not in agents)
             for path in agents:
-                more, _ = scan(path, session, ctx, True, cursors)
+                more, _ = scan(path, session, ctx, True, cursors, spans)
                 events += more
             if events:
                 ledger = base / ('ledger-' + datetime.now(timezone.utc).strftime('%Y-%m') + '.jsonl')
                 with ledger.open('a') as out:
                     out.write(''.join(json.dumps(e, separators=(',', ':')) + '\n' for e in events))
+            if spans:
+                trace = base / ('trace-' + datetime.now(timezone.utc).strftime('%Y-%m') + '.jsonl')
+                with trace.open('a') as out:
+                    out.write(''.join(json.dumps(e, separators=(',', ':')) + '\n' for e in spans))
     except Exception as error:  # a usage hook must never break or slow the session
         try:
             base.mkdir(parents=True, exist_ok=True)

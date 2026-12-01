@@ -1,3 +1,21 @@
+# 1.12.0
+
+Engine moved to pstack-claude v0.9.162 (abedb40) with original pstack 0.15.50 (eb55343) merged over the port's own pin 0.15.48 (ca782ed), and Claude Code turns are now traced locally for later learning. This is a jump of 27 port tags, not one at a time: GitHub's API was unreachable from the build environment, so tags were read with `git ls-remote` and sources taken from public clones at the locked SHAs. The three-way sync is clean with no resolutions; the generator, generator check and playbook check pass (68 skills).
+
+Upstream changes that arrive with it: `/reframe`; Codex spawn schema checks for model and effort, agent lifecycle and resume checkpoints; cloud REST and pagination fallbacks for `watch-pr`, `fix-ci` and `ship-pr`; `PSTACK_SESSION_HOOK=off`; project playbooks from `~/.agents/playbooks/`; Antigravity agent routing and Pi T3/Orca hosts; gitleaks in CI; and `/statechart` Lean 4 proofs from pstack 0.15.50. The `orchestrate` playbook is gone (nothing in Shnitzel used it). Opus-first routing is capped at `xhigh` unless a sheet says otherwise; Shnitzel's highest recommended effort is `high`, so nothing conflicts.
+
+Shnitzel adaptations:
+
+- Retired model roles. Upstream dropped the `how`, `why` and `reflect` panel roles and the architect runners. The installer no longer adds them to model sheets, and on reinstall it removes only retired lines it wrote itself (`inherit-parent`); a value you set is kept.
+- Turn traces, on by default with the usage hook. Each tool call becomes a span in `~/.agents/shnitzel/usage/trace-YYYY-MM.jsonl` (tool, duration, ok, subagent, turn); ledger events gain `turn_id`, `turn_at` and `stop_reason`. `bin/shnitzel-trace` (and `/shnitzel-mode:shnitzel-trace`) shows `turns`, `learn --by tier,feature,playbook` (median duration and tokens, tool error rate, completed share, ratings), `rate good|redo|bad`, and `export [--csv]`. No prompt, code or tool content is stored.
+- Optional OpenTelemetry. `bin/shnitzel-trace otel on` adds seven `env` keys to Claude Code's `settings.json` (backed up first, refusing to overwrite a value you set) and runs a sink on `127.0.0.1:4328` that accepts OTLP/HTTP JSON, caps bodies at 8 MB, writes daily JSONL files under `~/.agents/shnitzel/otel/` and exits after 12 idle hours. The plugin's SessionStart hook restarts it only after `otel on` and prints nothing. `otel-report` groups API requests by effort, source and model with latency and Claude Code's cost. `otel off` removes exactly those keys. The installer never touches OpenTelemetry, so `install.sh --uninstall` and the A/B script leave it as you set it.
+- `bin/doctor.py` reports `claude.trace`: trace files, the `otel on` marker, whether settings point at the local sink, received files, and whether prompt or tool-content logging is on.
+- `bin/shnitzel-ab.sh` (Shnitzel off, on and optionally poteto-mode, median tokens and USD) is now in the repository, and [docs/mac-setup.md](docs/mac-setup.md) walks through a locked install, tracing, the A/B run and the data files on a Mac. README setup now uses `--locked`.
+
+Token impact: none on always-on text. The new SessionStart hook outputs nothing. The new command is not model-invocable.
+
+Verified: 52 contract tests (five new), `bin/publish-check.sh`, and a live headless Claude Code 2.1.333 run with `--plugin-dir` and OpenTelemetry pointed at the sink: one turn traced (duration, tokens, one failed Bash call, completed), OpenTelemetry logs and metrics received and reported (effort and model), and no prompt text in the OpenTelemetry files. Claude Code's own trace spans did not arrive in that headless run. Not verified: macOS, an interactive session, a marketplace install.
+
 # 1.11.0
 
 See what each feature costs, with nothing to set up. In Claude Code a usage hook now records the measured token counts of every model call, and `bin/shnitzel-cost` (or `/shnitzel-mode:shnitzel-cost`) shows them per feature and per effort tier with an estimated USD column.

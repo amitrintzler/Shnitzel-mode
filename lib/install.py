@@ -11,8 +11,12 @@ import shutil
 
 ROOT = Path(__file__).resolve().parents[1]
 BEGIN, END = '<!-- shnitzel-mode:begin -->', '<!-- shnitzel-mode:end -->'
-ROLES = ['feature, refactoring', 'bug-fix', 'perf-issue', 'hillclimb', 'judgment and prose', 'strongest judgment', 'how explorer', 'how explainer', 'why investigators', 'why synthesizer', 'reflect tooling', 'reflect judgment, divergent, synthesizer', 'swarm workers', 'thermos reviewers', 'no-comments reviewer']
-PANELS = ['arena runners', 'arena cross-judge pool', 'architect runners', 'interrogate reviewers']
+ROLES = ['feature, refactoring', 'bug-fix', 'perf-issue', 'hillclimb', 'judgment and prose', 'strongest judgment', 'swarm workers', 'thermos reviewers', 'no-comments reviewer']
+PANELS = ['arena runners', 'arena cross-judge pool', 'interrogate reviewers']
+# Roles pstack retired (one-file how, why and reflect; architect panel). setup-pstack drops their lines.
+# The installer removes only the lines it wrote itself (inherit-parent); a user's own value stays.
+RETIRED = ['how explorer', 'how explainer', 'how critics', 'why investigators', 'why synthesizer', 'reflect tooling',
+           'reflect judgment, divergent, synthesizer', 'architect runners']
 
 
 CURSOR_PLUGIN = ROOT / 'plugins/shnitzel-mode'
@@ -129,7 +133,10 @@ def install(home, targets, apply=False, uninstall=False, engine=None, local_root
         else:
             defaults = '# pstack model configuration\n\n' + '\n'.join(r + ': inherit-parent' for r in ROLES)
             defaults += '\n' + '\n'.join(r + ': inherit-parent, inherit-parent' for r in PANELS) + '\ndefault effort: session\n'
-            after = re.sub(r'^session hook:.*(?:\n|$)', '', before or defaults, flags=re.M).rstrip()
+            after = re.sub(r'^session hook:.*(?:\n|$)', '', before or defaults, flags=re.M)
+            for role in RETIRED:
+                after = re.sub(r'^' + re.escape(role) + r'\s*:\s*inherit-parent(?:\s*,\s*inherit-parent)*\s*(?:\n|$)', '', after, flags=re.M)
+            after = after.rstrip()
             # Roles added upstream after a sheet was written fall back to their stamped
             # model (often opus). Add only the missing lines; never change a user's choice.
             missing = [r + ': inherit-parent' for r in ROLES

@@ -671,5 +671,123 @@ class UsageInstallTests(unittest.TestCase):
         self.assertTrue((plugin / 'config/model-pricing.json').is_file())
 
 
+def load_trace():
+    spec = importlib.util.spec_from_file_location('shnitzel_trace_test', ROOT / 'plugins/shnitzel-mode/scripts/trace.py')
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    return module
+
+
+trace = load_trace()
+
+
+class TraceTests(unittest.TestCase):
+    SECRET = 'TOOL-INPUT-SECRET'
+
+    def setUp(self):
+        self.temp = tempfile.TemporaryDirectory()
+        self.addCleanup(self.temp.cleanup)
+        self.root = Path(self.temp.name)
+        self.env = patch.dict(os.environ, {'SHNITZEL_STATE': str(self.root / 'state'),
+                                           'CLAUDE_CONFIG_DIR': str(self.root / '.claude')})
+        self.env.start()
+        self.addCleanup(self.env.stop)
+        self.transcript = self.root / 'session.jsonl'
+
+    def assistant(self, mid, at, stop, tools=(), out=5):
+        content = [{'type': 'tool_use', 'id': 't' + mid, 'name': n, 'input': d} for n, d in tools]
+        return line(type='assistant', timestamp=at, message={'id': mid, 'model': 'claude-opus-5-5', 'stop_reason': stop,
+                    'content': content, 'usage': {'input_tokens': 10, 'output_tokens': out}})
+
+    def test_turn_trace_duration_tools_outcome_and_rating(self):
+        import io
+        self.transcript.write_text(
+            line(type='user', uuid='u1', timestamp='2026-12-01T10:00:00Z', message={'role': 'user', 'content': 'fix it'})
+            + self.assistant('m1', '2026-12-01T10:00:05Z', 'tool_use', tools=[('Bash', {'command': 'echo ' + self.SECRET})])
+            + line(type='user', timestamp='2026-12-01T10:00:09Z', message={'role': 'user', 'content': [
+                {'type': 'tool_result', 'tool_use_id': 'tm1', 'content': self.SECRET, 'is_error': True}]})
+            + self.assistant('m2', '2026-12-01T10:00:20Z', 'end_turn', out=50))
+        usage.hook(io.StringIO(json.dumps({'session_id': 's1', 'transcript_path': str(self.transcript)})))
+        stored = ''.join(p.read_text() for p in (self.root / 'state/usage').rglob('*') if p.is_file())
+        self.assertNotIn(self.SECRET, stored)
+        self.assertNotIn('fix it', stored)
+        rows = trace.turns(0)
+        self.assertEqual(len(rows), 1)
+        row = rows[0]
+        self.assertEqual((row['duration_s'], row['calls'], row['tool_calls'], row['tool_errors'], row['tool_ms']),
+                         (20.0, 2, 1, 1, 4000))
+        self.assertEqual((row['outcome'], row['tools']), ('completed', {'Bash': 1}))
+        self.assertEqual(trace.main(['rate', 'good']), 0)
+        summary = trace.learn(trace.turns(0), 'tier')['not stated']
+        self.assertEqual((summary['turns'], summary['good'], summary['tool_error_rate']), (1, 1, 1.0))
+
+    def test_otel_settings_add_remove_and_never_overwrite(self):
+        text = json.dumps({'env': {'FOO': '1'}, 'hooks': {'SessionStart': [{'hooks': [{'type': 'command', 'command': 'mine'}]}]}})
+        added = trace.otel_settings(text, True, 'python3 "/x/shnitzel-mode/scripts/trace.py" sink ensure')
+        data = json.loads(added)
+        self.assertEqual(data['env']['OTEL_EXPORTER_OTLP_PROTOCOL'], 'http/json')
+        self.assertTrue(data['env']['OTEL_EXPORTER_OTLP_ENDPOINT'].startswith('http://127.0.0.1:'))
+        self.assertFalse({'OTEL_LOG_USER_PROMPTS', 'OTEL_LOG_TOOL_DETAILS', 'OTEL_LOG_TOOL_CONTENT',
+                          'OTEL_LOG_RAW_API_BODIES', 'OTEL_EXPORTER_OTLP_HEADERS'} & set(data['env']))
+        self.assertEqual(len(data['hooks']['SessionStart']), 2)
+        self.assertEqual(trace.otel_settings(added, True, 'python3 "/x/shnitzel-mode/scripts/trace.py" sink ensure'), added)
+        self.assertEqual(json.loads(trace.otel_settings(added, False, None)), json.loads(text))
+        with self.assertRaises(ValueError):
+            trace.otel_settings(json.dumps({'env': {'OTEL_LOGS_EXPORTER': 'console'}}), True, None)
+        self.assertNotIn('hooks', json.loads(trace.otel_settings('', True, None)))
+
+    def test_sink_stores_json_and_report_reads_api_requests(self):
+        import threading
+        import urllib.request
+        server = trace.ThreadingHTTPServer(('127.0.0.1', 0), trace.Sink)
+        threading.Thread(target=server.serve_forever, daemon=True).start()
+        self.addCleanup(server.shutdown)
+        trace.otel_dir().mkdir(parents=True)
+        attrs = [{'key': 'event.name', 'value': {'stringValue': 'api_request'}},
+                 {'key': 'effort', 'value': {'stringValue': 'high'}},
+                 {'key': 'model', 'value': {'stringValue': 'claude-opus-5-5'}},
+                 {'key': 'duration_ms', 'value': {'intValue': '1200'}},
+                 {'key': 'cost_usd', 'value': {'doubleValue': 0.02}}]
+        body = json.dumps({'resourceLogs': [{'scopeLogs': [{'logRecords': [{'attributes': attrs}]}]}]}).encode()
+        url = f'http://127.0.0.1:{server.server_address[1]}/v1/logs'
+        request = urllib.request.Request(url, body, {'Content-Type': 'application/json'})
+        self.assertEqual(urllib.request.urlopen(request).status, 200)
+        bad = urllib.request.Request(url, b'x', {'Content-Type': 'application/x-protobuf'})
+        with self.assertRaises(urllib.error.HTTPError):
+            urllib.request.urlopen(bad)
+        records = [r for r in trace.otel_records(7) if r.get('event.name') == 'api_request']
+        self.assertEqual((len(records), records[0]['effort']), (1, 'high'))
+
+    def test_plugin_starts_sink_only_when_turned_on(self):
+        hooks = json.loads((ROOT / 'plugins/shnitzel-mode/.claude-plugin/plugin.json').read_text())['hooks']
+        self.assertIn('scripts/trace.py" sink ensure', hooks['SessionStart'][0]['hooks'][0]['command'])
+        with patch.object(trace, 'sink_start') as start:
+            trace.main(['sink', 'ensure'])
+            start.assert_not_called()
+            trace.marker().parent.mkdir(parents=True)
+            trace.marker().touch()
+            trace.main(['sink', 'ensure'])
+            start.assert_called_once()
+
+
+class RetiredRoleTests(unittest.TestCase):
+    def test_installer_drops_its_own_retired_role_lines_only(self):
+        with tempfile.TemporaryDirectory() as temp:
+            home = Path(temp)
+            sheet = home / '.claude/pstack-models.md'
+            sheet.parent.mkdir()
+            sheet.write_text('bug-fix: opus\nhow explorer: inherit-parent\narchitect runners: inherit-parent, inherit-parent\n'
+                             'why synthesizer: sonnet\n')
+            with patch.dict(os.environ, {'CLAUDE_CONFIG_DIR': str(home / '.claude')}):
+                install.install(home, ['claude'], apply=True)
+            text = sheet.read_text()
+            self.assertNotIn('how explorer', text)
+            self.assertNotIn('architect runners', text)
+            self.assertIn('why synthesizer: sonnet', text)
+            self.assertIn('bug-fix: opus', text)
+            self.assertIn('interrogate reviewers: inherit-parent, inherit-parent', text)
+            self.assertFalse(set(install.RETIRED) & set(install.ROLES + install.PANELS))
+
+
 if __name__ == '__main__':
     unittest.main()

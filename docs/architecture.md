@@ -1,6 +1,6 @@
 # Architecture
 
-Current for Shnitzel 1.10.0. The engine is pinned to pstack-claude v0.9.135 (`bc09365`) built on original pstack 0.15.36 (`c742dd6`); `config/upstream-lock.json` is the record. The [1.3 review](architecture-review.md) is historical.
+Current for Shnitzel 1.12.0. The engine is pinned to pstack-claude v0.9.162 (`abedb40`) with original pstack 0.15.50 (`eb55343`) merged over the port's own pin 0.15.48 (`ca782ed`); `config/upstream-lock.json` is the record. The [1.3 review](architecture-review.md) is historical.
 
 ## In one paragraph
 
@@ -140,13 +140,19 @@ pstack's own SessionStart mandate is switched off in managed installs, so Shnitz
 
 An explicit hard token or dollar cap is checked with `bin/budget.py preflight` before any model call. Today no native runtime is recorded as enforcing a cap ([`config/budget-capabilities.json`](../config/budget-capabilities.json)), so such a request stops and offers an alternative rather than pretending. `lib/budget.py` holds a tested ledger (atomic reservations and settlement) for a host that intercepts every model call; it is infrastructure, not an installed gateway. Missing usage is reported as unknown, never zero.
 
+## Usage and tracing
+
+Claude Code only. The Stop and SubagentStop usage hook (`scripts/usage.py`) reads the new lines of the session transcript and writes two local files: a ledger event per model call (tokens, model, feature, playbook, tier, turn) and a span per tool call (tool, duration, ok, turn). `scripts/trace.py` joins them per turn into duration, tokens, estimated USD, tool time and errors, and the outcome from the last stop reason, and adds the user's good / redo / bad ratings, so `learn` can show what each tier and playbook costs and how it ends. Counts and labels only; no prompt, code or tool content is stored.
+
+`otel on` is the opt-in second source: Claude Code's own OpenTelemetry, sent as OTLP/HTTP JSON to a sink bound to 127.0.0.1 that writes daily JSONL files. The plugin's SessionStart hook runs `trace.py sink ensure`, which prints nothing (no tokens) and starts the sink only after `otel on`. Prompt and tool-detail logging stay at Claude Code's redacted defaults. A managed-settings OTLP endpoint overrides the local one.
+
 ## Collectors and the watch
 
 Collection is deterministic shell with no mutating command: `gh-collect.sh`, `feature-scan.sh`, `scope-check.sh`, `domain-scan.sh`, merged by `digest.sh`. The model only interprets the digest (`watch`, `pr-inbox`, `review-reply`). The digest reports coverage, so a failed query never looks like a healthy empty result, and a PR is "ready" only with completed green checks and a clean merge state. Scheduled runs are read-only and draft only. See [automation.md](automation.md).
 
 ## What is verified
 
-- CI on every push: publish check, strict plugin and marketplace validation, 47 contract tests (installer ownership, the Cursor target and rule, version agreement across manifests, budget ledger, usage hook attribution and its settings entry, collectors, engine rollback), collectors on an empty config, and an installer dry run that must write nothing.
+- CI on every push: publish check, strict plugin and marketplace validation, 52 contract tests (installer ownership and retired model roles, the Cursor target and rule, version agreement across manifests, budget ledger, usage hook attribution and its settings entry, turn traces, the OpenTelemetry settings and local sink, collectors, engine rollback), collectors on an empty config, and an installer dry run that must write nothing.
 - Each engine move passes the port's generator, generator check and playbook check before it is locked.
 - Cursor manifests also pass Cursor's own plugin validator and schemas (run by hand from cursor/plugins, not in CI).
 - Not verified: that a model follows a skill. Cursor support has not been run in a live Cursor session. Live runtime acceptance was last recorded for 1.4 on an older engine ([acceptance.md](acceptance.md)). The only measured token figure is one focused fixture, 80,880 to 51,243 total tokens (36.6% fewer); it is not a benchmark median. A full benchmark is planned, not run.
@@ -161,6 +167,8 @@ Collection is deterministic shell with no mutating command: `gh-collect.sh`, `fe
 | `lib/upstream.py`, `lib/sync-upstream.mjs`, `bin/upstream-check.sh` | Engine build, validation, activation, rollback |
 | `lib/budget.py`, `bin/budget.py` | Budget preflight and ledger |
 | `plugins/shnitzel-mode/scripts/usage.py`, `bin/shnitzel-cost` | Claude Code usage hook and per-feature cost report |
+| `plugins/shnitzel-mode/scripts/trace.py`, `bin/shnitzel-trace` | Per-turn traces, learning summary, ratings, opt-in local OpenTelemetry sink |
+| `bin/shnitzel-ab.sh` | Shnitzel off/on token comparison in headless Claude Code |
 | `bin/*-collect.sh`, `bin/*-scan.sh`, `bin/digest.sh`, `lib/digest.py` | Read-only collectors |
 | `bin/doctor.py`, `bin/cowork-package.py`, `bin/publish-check.sh` | Diagnostics, Cowork folder, publish gate |
 | `tests/test_contracts.py` | Contract tests |

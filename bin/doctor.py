@@ -66,5 +66,18 @@ report['runtimes']['claude']['usage'] = {
     'hook_errors': sum(1 for _ in errors.open()) if errors.is_file() else 0}
 if ledgers and ledgers[-1].stat().st_size:
     report['runtimes']['claude']['usage']['last_record_at'] = datetime.fromtimestamp(ledgers[-1].stat().st_mtime, timezone.utc).isoformat()
+# Tracing: turn traces ride on the usage hook; OpenTelemetry to the local sink is opt-in (`shnitzel-trace otel on`).
+traces = sorted(usage_dir.glob('trace-*.jsonl')) if usage_dir.is_dir() else []
+env = settings.get('env') if isinstance(settings, dict) and isinstance(settings.get('env'), dict) else {}
+otel_files = sorted((state / 'otel').glob('logs-*.jsonl')) if (state / 'otel').is_dir() else []
+report['runtimes']['claude']['trace'] = {
+    'turn_traces': report['runtimes']['claude']['usage']['hook_active'], 'trace_files': len(traces),
+    'otel_marker': (state / 'otel.on').exists(),
+    'otel_env': env.get('CLAUDE_CODE_ENABLE_TELEMETRY') == '1' and env.get('OTEL_EXPORTER_OTLP_PROTOCOL') == 'http/json'
+                and str(env.get('OTEL_EXPORTER_OTLP_ENDPOINT', '')).startswith('http://127.0.0.1:'),
+    'otel_log_files': len(otel_files),
+    'otel_last_received_at': datetime.fromtimestamp(otel_files[-1].stat().st_mtime, timezone.utc).isoformat() if otel_files else None,
+    'prompt_or_tool_content_logging': any(str(env.get(k)) == '1' for k in (
+        'OTEL_LOG_USER_PROMPTS', 'OTEL_LOG_TOOL_DETAILS', 'OTEL_LOG_TOOL_CONTENT', 'OTEL_LOG_RAW_API_BODIES'))}
 report['runtimes']['cowork'] = {'app_installed': Path('/Applications/Claude.app').exists(), 'live_verified': False}
 print(json.dumps(report, indent=2))

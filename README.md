@@ -2,7 +2,7 @@
 
 An effort-aware overlay around a current, pinned pstack engine. Ordinary questions get direct answers. Engineering requests get brief approach choices, then the smallest selected workflow that meets the acceptance criteria. Focused edits do not trigger PRDs, HLDs, review panels or the full pstack router.
 
-Version 1.10.0, engine pinned to pstack-claude v0.9.135 on original pstack 0.15.36. **[Architecture](docs/architecture.md)** explains how it layers on pstack and poteto-mode, effort routing, what loads when, the engine lock, install and the hook, in a few minutes.
+Version 1.12.0, engine pinned to pstack-claude v0.9.162 on original pstack 0.15.50. On a Mac, follow the **[Mac guide](docs/mac-setup.md)** to install, turn on tracing and check the benefit. **[Architecture](docs/architecture.md)** explains how it layers on pstack and poteto-mode, effort routing, what loads when, the engine lock, install and the hook, in a few minutes.
 
 Only the two Shnitzel entry skills and explicit poteto-mode are linked for discovery by default. The other skills remain available by path and are loaded on demand. `--all-skills` enables full discovery at the cost of additional standing metadata.
 
@@ -23,13 +23,13 @@ Then run setup-shnitzel-mode in each runtime. It fetches the distribution tagged
 ## Setup from a checkout
 
 ```bash
-bin/upstream-check.sh --check
-bin/upstream-check.sh --build       # isolated candidate, no activation
-bin/upstream-check.sh --apply       # validate, activate, record exact revisions
+bin/upstream-check.sh --locked --apply   # build the exact engine in config/upstream-lock.json
 ./install.sh                       # dry run
 ./install.sh --apply               # managed blocks and owned skill symlinks
 bin/doctor.py
 ```
+
+`--locked` installs the engine this release was tested with. Without it, `--check`, `--build` and `--apply` look for a newer port and rewrite the lock; that is the maintainer's update path in [docs/upstream-sync.md](docs/upstream-sync.md).
 
 Requires Python 3, Git, Node/npm and Bun for engine updates; jq and authenticated gh for GitHub collection. Existing runtime model sheets are preserved; new sheets inherit the parent session until reachable models are configured. Run setup-shnitzel-mode in each runtime. The isolated current CLI toolchain used for acceptance is in `$HOME/.cache/shnitzel/runtime-tools/node_modules/.bin`; global commands are not replaced. Do not assume one vendor's model aliases work elsewhere.
 
@@ -49,6 +49,19 @@ bin/shnitzel-cost --json                # the same, for scripts
 
 In Claude Code, `/shnitzel-mode:shnitzel-cost` prints the same table. Tokens are measured. USD is an estimate from API list prices in [`plugins/shnitzel-mode/config/model-pricing.json`](plugins/shnitzel-mode/config/model-pricing.json), dated there, and is not a bill: on a Claude subscription you are not charged per token. A model missing from that file is counted in tokens and marked `*`. Work that no skill or command claimed shows as `unattributed`, and a turn that named no tier shows as `not stated`; neither is guessed. Turn recording off with `touch ~/.agents/shnitzel/usage.off` (or `install.sh --apply --no-usage-hook` for the installer's hook). Codex, Gemini, Cowork and Cursor are not covered: their hooks do not hand over token usage, so `bin/budget.py record` stays the manual path there.
 
+## Tracing
+
+Every Claude Code turn is also traced locally, from the same transcript the usage hook reads: when it started, how long it ran, the feature, playbook and effort tier, tokens and estimated USD, each tool call with its duration and whether it failed, subagent calls, and how the turn ended (completed, truncated, stopped mid-tool). Spans go to `~/.agents/shnitzel/usage/trace-YYYY-MM.jsonl`. No prompt, code, tool input or output is stored.
+
+```bash
+bin/shnitzel-trace turns                 # recent turns
+bin/shnitzel-trace learn --by tier       # medians per tier, error rate, how turns end, your ratings
+bin/shnitzel-trace rate good             # or redo / bad: label the latest turn for later learning
+bin/shnitzel-trace export --csv > turns.csv
+```
+
+`bin/shnitzel-trace otel on` adds Claude Code's own OpenTelemetry (opt-in). It sets seven `env` keys in `~/.claude/settings.json`, backing the file up first and refusing to overwrite a value you set yourself, and points them at a sink on `127.0.0.1:4328` that the plugin starts at session start and that stops after 12 idle hours. That adds request latency, the effort level actually sent and Claude Code's own cost figure (`bin/shnitzel-trace otel-report`). Claude Code's defaults keep prompts and tool details out of it; Shnitzel does not change them. `otel off` removes exactly those keys. In Claude Code, `/shnitzel-mode:shnitzel-trace` runs the same commands. The [Mac guide](docs/mac-setup.md) walks through it.
+
 ## Choosing effort
 
 - Direct: questions, text work and status, with evidence when needed.
@@ -64,7 +77,7 @@ Before implementation, show meaningful alternatives in at most 120 words and wai
 
 `--locked --build` rebuilds recorded source revisions. `--rollback` restores the previous engine. Failed candidates never replace the working engine. [Upstream procedure](docs/upstream-sync.md) explains temporary upstream adaptations, policy differences and provenance.
 
-Run `python3 -m unittest discover -s tests -v` and `bin/publish-check.sh`. Contract tests do not prove that a model follows a skill. Behavioral acceptance and token comparisons are recorded separately, including failures and missing telemetry. The [current architecture](docs/architecture.md) describes 1.11.0. The [earlier architecture review](docs/architecture-review.md) is a historical review of 1.3, not a current verification report, and [acceptance evidence](docs/acceptance.md) records the 1.4 live run.
+Run `python3 -m unittest discover -s tests -v` and `bin/publish-check.sh`. `bin/shnitzel-ab.sh` runs the same tasks with Shnitzel off and on in headless Claude Code and prints median tokens and cost per arm. Contract tests do not prove that a model follows a skill. Behavioral acceptance and token comparisons are recorded separately, including failures and missing telemetry. The [current architecture](docs/architecture.md) describes 1.12.0. The [earlier architecture review](docs/architecture-review.md) is a historical review of 1.3, not a current verification report, and [acceptance evidence](docs/acceptance.md) records the 1.4 live run.
 
 ## Collectors
 

@@ -1,3 +1,15 @@
+# 1.13.0
+
+Engine moved to pstack-claude v0.9.177 (`12c3120`), eight tagged releases past v0.9.162 (0.9.164 to 0.9.170 were never tagged), still on original pstack 0.15.50 (`eb55343`) merged over the port's own pin 0.15.48 (`ca782ed`). GitHub's API was unreachable from the build environment again, so tags were read with `git ls-remote` and sources taken from public clones at the locked SHAs, then built with `--locked`. The three-way sync is clean with no resolutions; the generator, generator check, playbook check and role coverage pass (68 skills).
+
+Original pstack 0.15.51 (`aa9d1df`, `/no-prose`, eval playbook controls, a `/reframe` recipe) is held back. The sync's denylist stops on a Cursor path (`.cursor/`) in the new `no-prose` skill that the port has not mapped to Claude Code yet, and the port's own pin is still 0.15.48. It arrives once the port maps it. Until then `--check`, `--build` or `--apply` without `--locked` stop there with nothing changed; `--locked` is the install path.
+
+Upstream changes that arrive with it: a wake-up check before Autonomous run and other unattended work on runtimes whose session cannot wake itself; `watch-pr` keeps a head pending while a first job is queued or an Actions suite is unfinished, no longer cancels a gated merge for Shipping's wake-up limit, and gains replay fixtures; `/reflect` indexes very large transcripts and answers a decision question in the request; `/figure-it-out` and `/show-me-your-work` gain long-run lessons; Vibe as a supported runtime and Pi agents in Rex tabs; `session hook: off` keeps the Antigravity, Copilot and Muse role lines; worktree audit and sheet reader fixes. The PR-review skill changes from the untagged 0.9.164-0.9.169 releases (`get-pr-comments`, `fix-ci`, `blast-radius`, `what-did-i-get-done` moved into scripts) were reverted upstream in #624, so those skills match v0.9.162 and Shnitzel's review flow is unchanged.
+
+Shnitzel adaptations: none needed. No upstream model role was added or retired, and the Claude Code path of the SessionStart routing hook is unchanged. The two pstack skills Shnitzel names that changed (`reflect`, `show-me-your-work`) keep their names and purpose.
+
+Token impact: none on always-on text.
+
 # 1.12.0
 
 Engine moved to pstack-claude v0.9.162 (abedb40) with original pstack 0.15.50 (eb55343) merged over the port's own pin 0.15.48 (ca782ed), and Claude Code turns are now traced locally for later learning. This is a jump of 27 port tags, not one at a time: GitHub's API was unreachable from the build environment, so tags were read with `git ls-remote` and sources taken from public clones at the locked SHAs. The three-way sync is clean with no resolutions; the generator, generator check and playbook check pass (68 skills).

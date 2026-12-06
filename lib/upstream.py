@@ -172,6 +172,52 @@ def apply_resolutions(candidate, report, original_sha):
     return applied
 
 
+def substitute(text, rules, rel):
+    for rule in rules:
+        if rule['pattern'] not in text:
+            raise ValueError('early adoption rule matches nothing in ' + rel + ': ' + rule['pattern'])
+        text = text.replace(rule['pattern'], rule['replacement'])
+    return text
+
+
+def early_adoptions(base, latest, cache, workdir, registry=None):
+    """Overlay original pstack files the port has not mapped yet onto the sync's new side.
+
+    An entry is retired once the port's own pin carries all its paths, since the port's
+    mapping then wins. While only the selected original carries them, Shnitzel's rules
+    bridge that copy. Before that, the recorded files come from the entry's own original SHA.
+    """
+    registry = registry or ROOT / 'patches/upstream/early-adoptions.json'
+    entries = json.loads(registry.read_text()) if registry.exists() else []
+    if not entries:
+        return latest, []
+    tree = workdir / 'original-with-early-adoptions'
+    shutil.copytree(latest, tree, symlinks=True)
+    records = []
+    for entry in entries:
+        paths = entry['paths']
+        record = {'name': entry['name'], 'original_version': entry['original_version'],
+                  'original_sha': entry['original_sha'], 'paths': paths}
+        if all((base / rel).is_file() for rel in paths):
+            records.append({**record, 'status': 'retired'})
+            continue
+        if all((latest / rel).is_file() for rel in paths):
+            source, status = latest, 'bridged'
+        else:
+            source, status = snapshot(ORIGINAL, entry['original_sha'], cache, 'pstack') / 'pstack', 'early'
+        for rel in paths:
+            origin = source / rel
+            if not origin.is_file():
+                raise ValueError('early adoption source missing: ' + rel)
+            if status == 'early' and digest(origin) != entry['sha256'][rel]:
+                raise ValueError('early adoption source changed: ' + rel)
+            target = tree / rel
+            target.parent.mkdir(parents=True, exist_ok=True)
+            target.write_text(substitute(origin.read_text(), entry.get('substitutions', []), rel))
+        records.append({**record, 'status': status})
+    return tree, records
+
+
 def build(selection, state, cache):
     pristine = snapshot(PORT, selection['port']['sha'], cache)
     spec = json.loads((pristine / 'tools/upstream.json').read_text())['components']['pstack']
@@ -184,9 +230,11 @@ def build(selection, state, cache):
     shutil.copytree(pristine, candidate, symlinks=True, dirs_exist_ok=True)
     run(['npm', 'install', '--ignore-scripts', '--no-audit', '--no-fund', '--omit=optional'], candidate)
     report_file = candidate / 'shnitzel-sync-report.json'
-    result = subprocess.run([bun(), str(ROOT / 'lib/sync-upstream.mjs'), str(candidate),
-                             str(base / 'pstack'), str(latest / 'pstack'), str(report_file)],
-                            text=True, capture_output=True)
+    with tempfile.TemporaryDirectory(dir=candidates) as overlay:
+        newer, early = early_adoptions(base / 'pstack', latest / 'pstack', cache, Path(overlay))
+        result = subprocess.run([bun(), str(ROOT / 'lib/sync-upstream.mjs'), str(candidate),
+                                 str(base / 'pstack'), str(newer), str(report_file)],
+                                text=True, capture_output=True)
     if not report_file.exists():
         raise RuntimeError(result.stderr or result.stdout)
     report = json.loads(report_file.read_text())
@@ -200,7 +248,7 @@ def build(selection, state, cache):
     validate(candidate)
     original_version = json.loads((latest / 'pstack/plugin.json').read_text())['version']
     manifest = {'version': 1, **selection, 'original_version': original_version,
-                'port_original_pin': spec['sha'], 'resolutions': applied,
+                'port_original_pin': spec['sha'], 'resolutions': applied, 'early_adoptions': early,
                 'port_adaptations': {'reference_inventory': reference_rows},
                 'changed_files': report['written'], 'deleted_files': report['deleted'],
                 'excluded_paths': spec['exclude'], 'excluded_reason': 'Port runtime exclusions; original retained in pristine snapshot.',

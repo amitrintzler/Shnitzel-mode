@@ -1,0 +1,19 @@
+[
+  {
+    "name": "no-prose",
+    "original_version": "0.15.51",
+    "original_sha": "aa9d1dfec8a1e0a24e6cd71fb4f85d8ce66e75cb",
+    "paths": ["skills/no-prose/SKILL.md"],
+    "sha256": {
+      "skills/no-prose/SKILL.md": "95434ab1187858c5f8025a2186d8dbef1b0791d3ea184e246fc1e6b8bbb8d070"
+    },
+    "substitutions": [
+      {
+        "pattern": "`.cursor/rules/**`",
+        "replacement": "`.claude/rules/**`",
+        "rationale": "Claude Code reads path-scoped project rules from .claude/rules/; the port has no rule for .cursor/rules/ yet, so its denylist stops the sync. The port's .cursor/skills/ rule covers the other path on that line."
+      }
+    ],
+    "retire_when": "the port's own original pin carries skills/no-prose/SKILL.md; the port's mapping then replaces this entry and it can be deleted"
+  }
+]

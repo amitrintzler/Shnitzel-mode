@@ -1,3 +1,15 @@
+# 1.14.0
+
+`/no-prose` from original pstack 0.15.51 (`aa9d1df`) is in the engine now, ahead of the port. The port (pstack-claude v0.9.177, still pinned to original 0.15.48) has not mapped 0.15.51, and its sync denylist stops on the skill's `.cursor/rules/**` path, so a plain bump of the original stays blocked. Instead of bumping `original_version`, Shnitzel adopts that one file early: the rest of the engine stays on original 0.15.50 (`eb55343`), and the lock says so.
+
+How it works: `patches/upstream/early-adoptions.json` pins `skills/no-prose/SKILL.md` at `aa9d1df` by SHA-256 and carries one Shnitzel rewrite, `` `.cursor/rules/**` `` to `` `.claude/rules/**` `` (Claude Code's path-scoped rules). `lib/upstream.py` adds the file to the new side of the three-way sync, so the port's own substitutions (`.cursor/skills/` to `.claude/skills/`), skill generator and denylist still run over it. The lock records it under `early_adoptions` with a status. When the selected original reaches 0.15.51 while the port's pin has not, the entry bridges that newer copy with the same rewrite (and errors if the rewrite no longer matches); once the port's own pin carries the file, the entry retires, the port's mapping wins, and the entry can be deleted. Nothing else from 0.15.51 comes in: the Eval playbook controls, the `poteto-help` rows and the `/reframe` recipe wait for the port.
+
+What `/no-prose` does: audits the agent-facing markdown in a repo (`AGENTS.md`, `CLAUDE.md`, rules, skills, specs), deletes claims that code already enforces, turns enforceable rules into types, lints or tests, then keeps surviving prose only if it beats a blinded ablation (3 replicates for each of 3 conditions per task). It is user-typed only (`disable-model-invocation`), so it never loads on its own and adds nothing to always-on text.
+
+How it sits next to Shnitzel: Shnitzel trims what pstack text an agent reads per turn (Direct and Focused skip the router); `/no-prose` trims what a repository makes agents read in the first place. They do not overlap at runtime. The overlap is with the "promotion out of prose" rule in `learn` and `tune` (a lesson cited three times becomes a skill, lint or gate): those run on the lessons files, `/no-prose` on a whole docs tree, both from pstack's encode-lessons-in-structure principle. The ablation step is expensive, so run it on a repo when the docs feel bloated, not routinely, and point it at a project, not at Shnitzel's own skills.
+
+Token impact: none on always-on text.
+
 # 1.13.0
 
 Engine moved to pstack-claude v0.9.177 (`12c3120`), eight tagged releases past v0.9.162 (0.9.164 to 0.9.170 were never tagged), still on original pstack 0.15.50 (`eb55343`) merged over the port's own pin 0.15.48 (`ca782ed`). GitHub's API was unreachable from the build environment again, so tags were read with `git ls-remote` and sources taken from public clones at the locked SHAs, then built with `--locked`. The three-way sync is clean with no resolutions; the generator, generator check, playbook check and role coverage pass (68 skills).

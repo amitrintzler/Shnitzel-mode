@@ -1,4 +1,5 @@
 import concurrent.futures
+import hashlib
 import importlib.util
 import json
 import os
@@ -389,6 +390,87 @@ class UpstreamTests(unittest.TestCase):
             upstream.activate(previous, state)
             self.assertEqual((state / 'active').resolve(), old.resolve())
             self.assertEqual((state / 'previous').resolve(), new.resolve())
+
+
+class EarlyAdoptionTests(unittest.TestCase):
+    REL = 'skills/demo/SKILL.md'
+    TEXT = 'Read `.cursor/rules/**` and `.cursor/skills/**`.\n'
+
+    def setUp(self):
+        self.temp = tempfile.TemporaryDirectory()
+        self.addCleanup(self.temp.cleanup)
+        root = Path(self.temp.name)
+        self.base, self.latest, self.early, self.work = (root / name for name in ['base', 'latest', 'early', 'work'])
+        for path in [self.base, self.latest, self.work]:
+            path.mkdir()
+        (self.latest / 'plugin.json').write_text('{}')
+        self.write(self.early, self.TEXT)
+        self.registry = root / 'early-adoptions.json'
+        self.register(hashlib.sha256(self.TEXT.encode()).hexdigest())
+        patcher = patch.object(upstream, 'snapshot', side_effect=self.fake_snapshot)
+        self.snapshot = patcher.start()
+        self.addCleanup(patcher.stop)
+
+    def write(self, root, text):
+        path = root / self.REL
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_text(text)
+
+    def fake_snapshot(self, repo, sha, cache, prefix=None):
+        holder = Path(self.temp.name) / 'snap'
+        if not holder.exists():
+            shutil.copytree(self.early, holder / 'pstack')
+        return holder
+
+    def register(self, sha256, pattern='`.cursor/rules/**`'):
+        self.registry.write_text(json.dumps([{
+            'name': 'demo', 'original_version': '9.9.9', 'original_sha': 'a' * 40, 'paths': [self.REL],
+            'sha256': {self.REL: sha256},
+            'substitutions': [{'pattern': pattern, 'replacement': '`.claude/rules/**`'}]}]))
+
+    def run_overlay(self):
+        return upstream.early_adoptions(self.base, self.latest, Path(self.temp.name) / 'cache', self.work, self.registry)
+
+    def test_early_file_is_added_with_shnitzel_rules(self):
+        tree, records = self.run_overlay()
+        self.assertEqual(records[0]['status'], 'early')
+        self.assertEqual((tree / self.REL).read_text(), 'Read `.claude/rules/**` and `.cursor/skills/**`.\n')
+        self.assertTrue((tree / 'plugin.json').is_file())
+        self.assertFalse((self.latest / self.REL).exists())
+
+    def test_changed_early_source_is_refused(self):
+        self.register('0' * 64)
+        with self.assertRaisesRegex(ValueError, 'source changed'):
+            self.run_overlay()
+
+    def test_rule_that_matches_nothing_is_refused(self):
+        self.register(hashlib.sha256(self.TEXT.encode()).hexdigest(), pattern='`.cursor/hooks/**`')
+        with self.assertRaisesRegex(ValueError, 'matches nothing'):
+            self.run_overlay()
+
+    def test_selected_original_is_bridged_without_touching_the_cache(self):
+        newer = 'Newer: `.cursor/rules/**`\n'
+        self.write(self.latest, newer)
+        tree, records = self.run_overlay()
+        self.assertEqual(records[0]['status'], 'bridged')
+        self.assertEqual((tree / self.REL).read_text(), 'Newer: `.claude/rules/**`\n')
+        self.assertEqual((self.latest / self.REL).read_text(), newer)
+        self.snapshot.assert_not_called()
+
+    def test_entry_retires_once_the_port_pin_carries_it(self):
+        self.write(self.base, self.TEXT)
+        self.write(self.latest, self.TEXT)
+        tree, records = self.run_overlay()
+        self.assertEqual(records[0]['status'], 'retired')
+        self.assertEqual((tree / self.REL).read_text(), self.TEXT)
+
+    def test_shipped_registry_is_pinned_and_maps_away_from_cursor(self):
+        for entry in json.loads((ROOT / 'patches/upstream/early-adoptions.json').read_text()):
+            self.assertRegex(entry['original_sha'], r'^[0-9a-f]{40}$')
+            self.assertEqual(sorted(entry['sha256']), sorted(entry['paths']))
+            for rule in entry['substitutions']:
+                self.assertIn('.cursor/', rule['pattern'])
+                self.assertNotIn('.cursor/', rule['replacement'])
 
 
 class BootstrapTests(unittest.TestCase):

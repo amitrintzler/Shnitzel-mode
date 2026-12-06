@@ -1,6 +1,6 @@
 # Architecture
 
-Current for Shnitzel 1.13.0. The engine is pinned to pstack-claude v0.9.177 (`12c3120`) with original pstack 0.15.50 (`eb55343`) merged over the port's own pin 0.15.48 (`ca782ed`); `config/upstream-lock.json` is the record. The [1.3 review](architecture-review.md) is historical.
+Current for Shnitzel 1.14.0. The engine is pinned to pstack-claude v0.9.177 (`12c3120`) with original pstack 0.15.50 (`eb55343`) merged over the port's own pin 0.15.48 (`ca782ed`), plus `/no-prose` adopted early from 0.15.51 (`aa9d1df`); `config/upstream-lock.json` is the record. The [1.3 review](architecture-review.md) is historical.
 
 ## In one paragraph
 
@@ -79,7 +79,7 @@ flowchart LR
 - `lib/upstream.py` drives it; `lib/sync-upstream.mjs` calls the port's own `tools/sync.mjs` and `tools/generate.mjs`, dry run first. Any denylist hit, undeclared fork, collision or binary conflict stops the build.
 - `--locked --build` rebuilds the recorded revisions; `--rollback` restores the previous engine. Sources are cached under `~/.cache/shnitzel/sources`.
 - The candidate is refused if pstack's `models.json` names a role Shnitzel's default model sheet does not cover, so a new reviewer role cannot silently fall back to its stamped model.
-- Shnitzel's own policy (admission, effort, authority) is not a patch to pstack files. The only place original content can be patched is `patches/upstream/resolutions.json`, by exact base hash; it is empty today.
+- Shnitzel's own policy (admission, effort, authority) is not a patch to pstack files. The only place original content can be patched is `patches/upstream/resolutions.json`, by exact base hash; it is empty today. `patches/upstream/early-adoptions.json` brings named original files in before the port maps them (today `/no-prose` from 0.15.51) and retires itself once the port's pin carries them; see [upstream sync](upstream-sync.md).
 - Engine moves land as pull requests that change the lock, one port version at a time, each with its CHANGELOG entry. See [upstream-sync.md](upstream-sync.md).
 
 ## Install and setup

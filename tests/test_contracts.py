@@ -256,6 +256,12 @@ class DoctorTests(unittest.TestCase):
         self.assertTrue(self.run_doctor('\ufeffsession hook: off\r\n')['project_sheet_hook_off'])
         self.assertNotIn('project_sheet', self.run_doctor())
 
+    def test_project_sheet_stray_carriage_returns_keep_pstack_hook_on(self):
+        # pstack's read-sheet.sh drops only the one CR before an LF (port v0.9.178).
+        self.assertFalse(self.run_doctor('session hook: off\r')['project_sheet_hook_off'])
+        self.assertFalse(self.run_doctor('session hook: off\r\r\n')['project_sheet_hook_off'])
+        self.assertTrue(self.run_doctor('session hook: off')['project_sheet_hook_off'])
+
 
 class CollectorTests(unittest.TestCase):
     def setUp(self):

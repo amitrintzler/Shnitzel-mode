@@ -37,7 +37,11 @@ except (OSError, subprocess.TimeoutExpired):
     top = ''
 project_sheet = Path(top or Path.cwd()) / '.claude/pstack-models.md'
 if project_sheet.is_file():
-    lines = project_sheet.read_text(errors='replace').lstrip('﻿').splitlines()
+    # Split as pstack's read-sheet.sh does (port v0.9.178): only LF ends a line and only the one CR
+    # before it is dropped, so `off` followed by a lone CR, or by two CRs, keeps pstack's mandate on.
+    text = project_sheet.read_bytes().decode('utf-8', errors='replace').lstrip('﻿')
+    *ended, last = text.split('\n')
+    lines = [line[:-1] if line.endswith('\r') else line for line in ended] + [last]
     report['runtimes']['claude'].update({'project_sheet': str(project_sheet),
                                          'project_sheet_hook_off': 'session hook: off' in lines})
 # Usage recording (Claude Code): on through the plugin's manifest hook or the installer's settings hook.

@@ -1,6 +1,6 @@
 # Shnitzel on a Mac
 
-Install Shnitzel 1.14.0 in Claude Code from a checkout, turn on tracing, and check that it pays off. About 15 minutes. These steps were written and run on Linux; nothing here has been run on macOS yet, so report anything that differs.
+Install Shnitzel 1.15.0 in Claude Code from a checkout, turn on tracing, and check that it pays off. About 15 minutes. These steps were written and run on Linux; nothing here has been run on macOS yet, so report anything that differs.
 
 Use a personal Mac. A company-managed Mac can force its own OpenTelemetry destination through managed settings, which overrides the local one below (step 4 tells you if that happened).
 

@@ -1,3 +1,15 @@
+# 1.15.0
+
+Engine moved to pstack-claude v0.9.178 (`5573a13`), one release past v0.9.177, still on original pstack 0.15.50 (`eb55343`) merged over the port's own pin 0.15.48 (`ca782ed`). GitHub's API was unreachable from the build environment again, so the tag was read with `git ls-remote` and sources taken from public clones at the locked SHAs, then built with `--locked`. The three-way sync is clean with no resolutions (95 files written, no conflicts, no denylist hits); the generator, generator check, playbook check and role coverage pass (69 skills), and the lock the build wrote differs from 1.14.0 only in the port tag and SHA.
+
+`/no-prose` stays an early adoption. The port's pin is still 0.15.48, so the entry in `patches/upstream/early-adoptions.json` keeps status `early` and the copy from 0.15.51 (`aa9d1df`) with its `.claude/rules/**` rewrite is unchanged. It retires once the port's own pin carries the file.
+
+Upstream changes that arrive with it: the port's per-runtime installer code is split into one adapter per harness under `tools/harnesses/` with shared layouts, a sheet decoder and stable runtime IDs, and the runtime schema checks follow that; Vibe joins the runtimes whose hook honours `PSTACK_SESSION_HOOK=off`; the Codex `loop` mapping gains a wake-up verdict table; `read-sheet.sh` now drops a CR only when an LF follows it, so a sheet whose `session hook: off` line ends in a lone CR at the end of the file, or in two CRs, no longer reads as off.
+
+Shnitzel adaptation: `bin/doctor.py` read the project sheet with Python's universal newlines, so it reported `project_sheet_hook_off: true` in exactly those two cases while pstack's hook kept injecting its mandate. It now splits lines the way `read-sheet.sh` does, with a contract test for both cases. Shnitzel's own installer writes `session hook: off` with a plain LF, so installed sheets are unaffected. No upstream model role was added or retired. Of the five pstack skills Shnitzel names, only `poteto-mode` changed, and only in its Codex tool reference; `setup-pstack`, which Shnitzel's setup reads for the model sheet, changed only in which runtimes honour the hook variable.
+
+Token impact: none on always-on text. Codex users of poteto-mode read a slightly longer `codex-tools.md` when the `loop` mapping is needed.
+
 # 1.14.0
 
 `/no-prose` from original pstack 0.15.51 (`aa9d1df`) is in the engine now, ahead of the port. The port (pstack-claude v0.9.177, still pinned to original 0.15.48) has not mapped 0.15.51, and its sync denylist stops on the skill's `.cursor/rules/**` path, so a plain bump of the original stays blocked. Instead of bumping `original_version`, Shnitzel adopts that one file early: the rest of the engine stays on original 0.15.50 (`eb55343`), and the lock says so.

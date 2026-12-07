@@ -1,6 +1,6 @@
 # Architecture
 
-Current for Shnitzel 1.14.0. The engine is pinned to pstack-claude v0.9.177 (`12c3120`) with original pstack 0.15.50 (`eb55343`) merged over the port's own pin 0.15.48 (`ca782ed`), plus `/no-prose` adopted early from 0.15.51 (`aa9d1df`); `config/upstream-lock.json` is the record. The [1.3 review](architecture-review.md) is historical.
+Current for Shnitzel 1.15.0. The engine is pinned to pstack-claude v0.9.178 (`5573a13`) with original pstack 0.15.50 (`eb55343`) merged over the port's own pin 0.15.48 (`ca782ed`), plus `/no-prose` adopted early from 0.15.51 (`aa9d1df`); `config/upstream-lock.json` is the record. The [1.3 review](architecture-review.md) is historical.
 
 ## In one paragraph
 

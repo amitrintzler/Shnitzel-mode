@@ -2,7 +2,7 @@
 
 An effort-aware overlay around a current, pinned pstack engine. Ordinary questions get direct answers. Engineering requests get brief approach choices, then the smallest selected workflow that meets the acceptance criteria. Focused edits do not trigger PRDs, HLDs, review panels or the full pstack router.
 
-Version 1.15.0, engine pinned to pstack-claude v0.9.178 on original pstack 0.15.50, with `/no-prose` adopted early from 0.15.51. On a Mac, follow the **[Mac guide](docs/mac-setup.md)** to install, turn on tracing and check the benefit. **[Architecture](docs/architecture.md)** explains how it layers on pstack and poteto-mode, effort routing, what loads when, the engine lock, install and the hook, in a few minutes.
+Version 1.15.0, engine pinned to pstack-claude v0.9.179 on original pstack 0.15.51, which includes `/no-prose`. On a Mac, follow the **[Mac guide](docs/mac-setup.md)** to install, turn on tracing and check the benefit. **[Architecture](docs/architecture.md)** explains how it layers on pstack and poteto-mode, effort routing, what loads when, the engine lock, install and the hook, in a few minutes.
 
 Only the two Shnitzel entry skills and explicit poteto-mode are linked for discovery by default. The other skills remain available by path and are loaded on demand. `--all-skills` enables full discovery at the cost of additional standing metadata.
 

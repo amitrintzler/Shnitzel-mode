@@ -1,6 +1,6 @@
 # Architecture
 
-Current for Shnitzel 1.16.0. The engine is pinned to pstack-claude v0.9.181 (`e31ac79`), whose own pin already carries original pstack 0.15.51 (`aa9d1df`, including `/no-prose`), so the three-way sync adds nothing over the port; `config/upstream-lock.json` is the record. The [1.3 review](architecture-review.md) is historical.
+Current for Shnitzel 1.17.0. The engine is pinned to pstack-claude v0.9.185 (`9f54600`), whose own pin already carries original pstack 0.15.51 (`aa9d1df`, including `/no-prose`), so the three-way sync adds nothing over the port; `config/upstream-lock.json` is the record. The [1.3 review](architecture-review.md) is historical.
 
 ## In one paragraph
 

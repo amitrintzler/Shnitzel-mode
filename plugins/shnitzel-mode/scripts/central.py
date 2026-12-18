@@ -157,8 +157,8 @@ def _trace_attrs(row, origin, release):
     attrs = {'session.id': session, 'langfuse.session.id': session,
              'langfuse.trace.name': f'turn: {feature}', 'langfuse.release': release,
              'langfuse.environment': origin,
-             'langfuse.trace.tags': ['runtime:claude-code', f'where:{origin}', f'tier:{tier}', f'feature:{feature}'],
-             'langfuse.trace.metadata.runtime': 'claude-code',
+             'langfuse.trace.tags': ['runtime:claude_code', f'where:{origin}', f'tier:{tier}', f'feature:{feature}'],
+             'langfuse.trace.metadata.runtime': 'claude_code',
              'langfuse.trace.metadata.feature': feature, 'langfuse.trace.metadata.tier': tier,
              'langfuse.trace.metadata.where': origin,
              'shnitzel.feature': feature, 'shnitzel.tier': tier, 'shnitzel.where': origin}

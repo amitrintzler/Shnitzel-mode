@@ -527,7 +527,7 @@ class BootstrapTests(unittest.TestCase):
                               env={**os.environ, 'SHNITZEL_DIST_HOME': str(self.home), **env})
 
     def fake_dist(self, root, version):
-        dist = root / 'modes/shnitzel-mode'
+        dist = root
         for name in ['install.sh', 'bin/doctor.py', 'config/upstream-lock.json']:
             (dist / name).parent.mkdir(parents=True, exist_ok=True)
             (dist / name).write_text('')
@@ -583,7 +583,7 @@ class ManifestTests(unittest.TestCase):
         versions = {str(path): json.loads(path.read_text())['version']
                     for path in [plugin / '.claude-plugin/plugin.json', plugin / '.codex-plugin/plugin.json',
                                  plugin / '.cursor-plugin/plugin.json']}
-        for catalog in [ROOT, ROOT.parents[1]]:
+        for catalog in [ROOT]:
             for path in [catalog / '.claude-plugin/marketplace.json', catalog / '.agents/plugins/marketplace.json']:
                 if path.exists():
                     entry = next(p for p in json.loads(path.read_text())['plugins'] if p['name'] == 'shnitzel-mode')
@@ -602,7 +602,7 @@ class ManifestTests(unittest.TestCase):
         self.assertFalse((plugin / 'hooks/hooks.json').exists())
         rule = (plugin / 'rules/shnitzel-mode.mdc').read_text()
         self.assertTrue(rule.startswith('---\n') and '\nalwaysApply: true\n' in rule.split('---')[1])
-        for catalog in [ROOT, ROOT.parents[1]]:
+        for catalog in [ROOT]:
             entry = next(p for p in json.loads((catalog / '.cursor-plugin/marketplace.json').read_text())['plugins']
                          if p['name'] == 'shnitzel-mode')
             # Cursor's schema allows only these keys on an entry; the version lives in plugin.json.

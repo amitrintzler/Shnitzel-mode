@@ -17,6 +17,15 @@ jobs:
       - name: Publish check
         run: bash bin/publish-check.sh
 
+      - name: Plugin manifests validate strictly
+        run: |
+          npm install -g @anthropic-ai/claude-code@2.1.314 > /dev/null
+          claude plugin validate --strict plugins/shnitzel-mode/
+          claude plugin validate .
+
+      - name: Behavior contracts
+        run: python3 -m unittest discover -s tests -v
+
       - name: Collectors run with no config
         run: |
           # With no repositories configured every collector must exit cleanly

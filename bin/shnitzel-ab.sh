@@ -8,7 +8,7 @@
 # On  = ./install.sh --apply claude. The script always reinstalls Shnitzel at the end, even on Ctrl-C.
 # Uses your normal Claude Code login, so the runs count against your plan or API key. Set MODEL=... to pin a model.
 set -euo pipefail
-MODE="$(cd "${1:?path to modes/shnitzel-mode}" && pwd)"; RUNS="${2:-3}"
+MODE="$(cd "${1:?path to a Shnitzel checkout}" && pwd)"; RUNS="${2:-3}"
 command -v claude >/dev/null && command -v jq >/dev/null && command -v git >/dev/null || { echo "needs claude, jq, git" >&2; exit 1; }
 OUT="$(mktemp -d "${TMPDIR:-/tmp}/shnitzel-ab.XXXXXX")"; REPO="$OUT/fixture"; RESULTS="$OUT/results.jsonl"
 trap '"$MODE/install.sh" --apply claude >/dev/null && echo "Shnitzel reinstalled."' EXIT

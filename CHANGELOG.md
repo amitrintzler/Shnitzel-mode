@@ -1,3 +1,13 @@
+# 1.19.0
+
+Shnitzel moves to its own repository, github.com/amitrintzler/shnitzel-mode. The history of `modes/shnitzel-mode` in my-stack comes with it (a `git subtree split`, so every commit since 2026-10-27 is here with its original date and message), and the repository root is now the distribution: `install.sh`, `bin/`, `lib/`, `config/upstream-lock.json`, the tests and the three marketplace files sit at the top.
+
+What changes for an install. The marketplace is `amitrintzler/shnitzel-mode` and the plugin is `shnitzel-mode@shnitzel-mode`. `scripts/bootstrap.sh` fetches from this repository by default and keeps the tag name `shnitzel-mode--v<version>`, which `claude plugin tag` creates; a fetched copy is the whole repository, so it lands at `~/.agents/shnitzel/dist/<version>` with no `modes/shnitzel-mode` below it. The cloud setup snippet in [docs/cloud-sessions.md](docs/cloud-sessions.md) clones this repository and calls `$dist/bin/cloud-setup.sh`. A checkout is `git clone https://github.com/amitrintzler/shnitzel-mode.git`, and the installer runs from its root. The upstream playbook check now runs against this repository's root instead of the my-stack root two levels up; neither has an `.agents/playbooks` folder, so the result is the same.
+
+CI now runs the strict plugin validation and the behavior contracts here, which my-stack's root workflow used to do. The plugin's `homepage` and `repository` point at the new repository.
+
+Engine unchanged: pstack-claude v0.9.185 on original pstack 0.15.51; the lock is untouched. Token impact: none; nothing that loads in a session changed.
+
 # 1.18.0
 
 Shnitzel in Claude Code cloud sessions. A cloud session starts on a fresh VM, reads nothing from your own `~/.claude` and does not add marketplaces that a repository declares, so neither the Mac install nor a repo-level `enabledPlugins` entry reaches it. `bin/cloud-setup.sh` builds the locked engine and runs `install.sh --apply claude` there, and [docs/cloud-sessions.md](docs/cloud-sessions.md) gives the setup script to paste into each cloud environment: it clones one tagged release into the folder `scripts/bootstrap.sh` already uses for fetched copies and calls that script before Claude Code starts. The script installs the claude runtime only, leaves OpenTelemetry off and always exits 0, so a network problem gives a session without Shnitzel rather than no session. The doc also covers the claude.ai account plugin route and why it is second (no engine, and a second Stop hook on a computer that ran the installer).

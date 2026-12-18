@@ -151,7 +151,7 @@ def validate(candidate):
         raise ValueError('upstream model roles missing from Shnitzel default sheet: ' + ', '.join(unmanaged))
     run([bun(), 'tools/generate.mjs'], candidate)
     run([bun(), 'tools/generate.mjs', '--check'], candidate)
-    run(['node', str(plugin / 'skills/poteto-mode/scripts/check-playbooks.mjs'), str(ROOT.parents[1])])
+    run(['node', str(plugin / 'skills/poteto-mode/scripts/check-playbooks.mjs'), str(ROOT)])
 
 
 def adapt_reference(candidate, report):

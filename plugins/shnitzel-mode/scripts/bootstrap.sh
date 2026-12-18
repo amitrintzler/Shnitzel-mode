@@ -37,10 +37,9 @@ version="$(field "$PLUGIN/.claude-plugin/plugin.json")"
 checkout="$(cd "$PLUGIN/../.." && pwd)"
 if is_dist "$checkout"; then emit "$checkout" checkout; exit 0; fi
 
-# Fetched copies keep the whole repository, because the upstream playbook
-# check runs against the repository root.
+# A fetched copy is the whole repository, which is the distribution.
 home="${SHNITZEL_DIST_HOME:-$HOME/.agents/shnitzel/dist}"
-dist="$home/$version/modes/shnitzel-mode"
+dist="$home/$version"
 if is_dist "$dist"; then emit "$dist" cached; exit 0; fi
 
 if [ "$MODE" = print ]; then
@@ -48,7 +47,7 @@ if [ "$MODE" = print ]; then
   exit 4
 fi
 
-repo="${SHNITZEL_REPO:-https://github.com/amitrintzler/my-stack}"
+repo="${SHNITZEL_REPO:-https://github.com/amitrintzler/shnitzel-mode}"
 ref="${SHNITZEL_REF:-shnitzel-mode--v$version}"
 command -v git > /dev/null || { echo "git is required to fetch the distribution" >&2; exit 5; }
 mkdir -p "$home"
@@ -59,8 +58,8 @@ if ! git -c advice.detachedHead=false clone --quiet --depth 1 --branch "$ref" "$
   echo "could not fetch $ref from $repo" >&2
   exit 5
 fi
-fetched="$scratch/repo/modes/shnitzel-mode"
-is_dist "$fetched" || { echo "$ref has no Shnitzel distribution at modes/shnitzel-mode" >&2; exit 5; }
+fetched="$scratch/repo"
+is_dist "$fetched" || { echo "$ref has no Shnitzel distribution at the repository root" >&2; exit 5; }
 got="$(field "$fetched/plugins/shnitzel-mode/.claude-plugin/plugin.json")"
 [ "$got" = "$version" ] || { echo "$ref holds version $got but this plugin is $version" >&2; exit 5; }
 

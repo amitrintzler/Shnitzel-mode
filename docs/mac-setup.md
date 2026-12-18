@@ -1,6 +1,6 @@
 # Shnitzel on a Mac
 
-Install Shnitzel 1.18.0 in Claude Code from a checkout, turn on tracing, and check that it pays off. About 15 minutes. These steps were written and run on Linux; nothing here has been run on macOS yet, so report anything that differs.
+Install Shnitzel 1.19.0 in Claude Code from a checkout, turn on tracing, and check that it pays off. About 15 minutes. These steps were written and run on Linux; nothing here has been run on macOS yet, so report anything that differs.
 
 Use a personal Mac. A company-managed Mac can force its own OpenTelemetry destination through managed settings, which overrides the local one below (step 4 tells you if that happened).
 
@@ -16,8 +16,8 @@ claude --version                  # Claude Code, signed in
 ## 2. Install the tested engine and Shnitzel
 
 ```bash
-git clone https://github.com/amitrintzler/my-stack.git ~/src/my-stack
-cd ~/src/my-stack/modes/shnitzel-mode
+git clone https://github.com/amitrintzler/shnitzel-mode.git ~/src/shnitzel-mode
+cd ~/src/shnitzel-mode
 bin/upstream-check.sh --locked --apply   # exact engine from config/upstream-lock.json
 ./install.sh                              # dry run: shows what it would change
 ./install.sh --apply claude

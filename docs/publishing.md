@@ -1,31 +1,31 @@
 # Publishing Shnitzel
 
-How to release a version that other people can install, and how to list it in the public directories. The marketplace files already exist: `.claude-plugin/marketplace.json` and `.agents/plugins/marketplace.json` at the repository root list this plugin under the marketplace name `my-stack`.
+How to release a version that other people can install, and how to list it in the public directories. The marketplace files already exist: `.claude-plugin/marketplace.json` and `.agents/plugins/marketplace.json` at the repository root list this plugin under the marketplace name `shnitzel-mode`.
 
 ## Every release
 
-1. Bump `version` in the plugin's `.claude-plugin/plugin.json`, `.codex-plugin/plugin.json` and `.cursor-plugin/plugin.json`, in all four versioned marketplace files (the two `.cursor-plugin/marketplace.json` files carry no version), in `docs/agent-modes.md`, and add a CHANGELOG entry. Claude Code keeps users on the old copy when the version does not change.
+1. Bump `version` in the plugin's `.claude-plugin/plugin.json`, `.codex-plugin/plugin.json` and `.cursor-plugin/plugin.json`, in both versioned marketplace files (`.cursor-plugin/marketplace.json` carries no version), in the version lines of `README.md`, `CAPABILITIES.md`, `docs/architecture.md`, `docs/mac-setup.md` and the `docs/cloud-sessions.md` snippet, and add a CHANGELOG entry. Claude Code keeps users on the old copy when the version does not change.
 2. Run the checks locally:
 
    ```bash
-   bash scripts/check-all.sh
-   python3 -m unittest discover -s modes/shnitzel-mode/tests
-   claude plugin validate --strict ./modes/shnitzel-mode/plugins/shnitzel-mode
+   bash bin/publish-check.sh
+   python3 -m unittest discover -s tests
+   claude plugin validate --strict ./plugins/shnitzel-mode
    claude plugin validate .
    ```
 
 3. Merge to main, then tag the release from the plugin folder. The bootstrap fetches exactly this tag, so a version without its tag cannot be set up from a marketplace install.
 
    ```bash
-   cd modes/shnitzel-mode/plugins/shnitzel-mode
+   cd plugins/shnitzel-mode
    claude plugin tag --push      # creates shnitzel-mode--v<version>
    ```
 
 4. Install it the way a stranger would, on a machine with no checkout:
 
    ```bash
-   claude plugin marketplace add amitrintzler/my-stack
-   claude plugin install shnitzel-mode@my-stack
+   claude plugin marketplace add amitrintzler/shnitzel-mode
+   claude plugin install shnitzel-mode@shnitzel-mode
    ```
 
    Run `/setup-shnitzel-mode`, confirm the bootstrap reports `fetched`, the engine builds, and `bin/doctor.py` finds it.
@@ -35,7 +35,6 @@ How to release a version that other people can install, and how to list it in th
 - Add a square PNG icon, 512 to 2048 px, at the plugin's `.claude-plugin/icon.png`. The directory takes the icon once, at first submission, so choose it before submitting.
 - Tell Lauren Tan and Michael Denyer before listing widely. Shnitzel turns off pstack's automatic session hook, and their users will meet that behavior.
 - Keep the description an overlay on pstack, never official pstack. NOTICE.md carries the attribution and must ship unchanged.
-- Decide whether the marketplace should stay in this repository. Its root README is a personal tech radar, which is what a directory reviewer and every new user see first. A dedicated repository would also let the marketplace name match the plugin.
 
 ## Directories
 

@@ -7,17 +7,17 @@ An effort-aware overlay around a current, pinned pstack engine. Ordinary questio
 Claude Code:
 
 ```bash
-claude plugin marketplace add amitrintzler/my-stack
-claude plugin install shnitzel-mode@my-stack
+claude plugin marketplace add amitrintzler/shnitzel-mode
+claude plugin install shnitzel-mode@shnitzel-mode
 ```
 
 Codex:
 
 ```bash
-codex plugin marketplace add amitrintzler/my-stack
+codex plugin marketplace add amitrintzler/shnitzel-mode
 ```
 
-Cursor: install Cursor's own pstack plugin from its marketplace first. Then, from a checkout of this repository, run `modes/shnitzel-mode/install.sh --apply cursor`, which links this folder to `~/.cursor/plugins/local/shnitzel-mode`, and reload the window. Teams and Enterprise can import the repository instead. In Cursor, admission comes from `rules/shnitzel-mode.mdc` and pstack's model choices from its own setup-pstack.
+Cursor: install Cursor's own pstack plugin from its marketplace first. Then, from a checkout of this repository, run `./install.sh --apply cursor`, which links this folder to `~/.cursor/plugins/local/shnitzel-mode`, and reload the window. Teams and Enterprise can import the repository instead. In Cursor, admission comes from `rules/shnitzel-mode.mdc` and pstack's model choices from its own setup-pstack.
 
 Then run `/setup-shnitzel-mode` once in each runtime. A marketplace install copies only this plugin folder, so setup first runs `scripts/bootstrap.sh`, which fetches the matching tagged release of the distribution into `~/.agents/shnitzel/dist`. Setup then builds the locked pstack engine and shows the installer's dry run before it changes `CLAUDE.md` or `AGENTS.md`. Nothing is written without your go-ahead.
 

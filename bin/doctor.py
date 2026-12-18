@@ -83,5 +83,24 @@ report['runtimes']['claude']['trace'] = {
     'otel_last_received_at': datetime.fromtimestamp(otel_files[-1].stat().st_mtime, timezone.utc).isoformat() if otel_files else None,
     'prompt_or_tool_content_logging': any(str(env.get(k)) == '1' for k in (
         'OTEL_LOG_USER_PROMPTS', 'OTEL_LOG_TOOL_DETAILS', 'OTEL_LOG_TOOL_CONTENT', 'OTEL_LOG_RAW_API_BODIES'))}
+# Central data (central.py): where this computer sends usage and traces, if anywhere.
+try:
+    import importlib.util as _ilu
+    _spec = _ilu.spec_from_file_location('shnitzel_central_doc', Path(__file__).resolve().parents[1] / 'plugins/shnitzel-mode/scripts/central.py')
+    _central = _ilu.module_from_spec(_spec)
+    _spec.loader.exec_module(_central)
+    _cfg = _central.config()
+    _outbox = _central.home() / 'outbox.jsonl'
+    _cstate = _central._state()
+    report['central'] = {'destination': _cfg and _cfg['url'], 'configured_by': _cfg and _cfg['source'],
+                         'waiting': sum(1 for _ in _outbox.open()) if _outbox.is_file() else 0,
+                         'last_sent_at': _cstate.get('last_sent_at'), 'last_error': _cstate.get('last_error')}
+    _gcfg = _central.git_config()
+    report['central']['git'] = _gcfg and {'destination': _gcfg['url'], 'branch': _gcfg['branch'],
+                                          'waiting': _central._waiting('git-outbox.jsonl'),
+                                          'last_sent_at': _cstate.get('git_last_sent_at'),
+                                          'last_error': _cstate.get('git_last_error')}
+except Exception as _error:
+    report['central'] = {'destination': None, 'error': type(_error).__name__}
 report['runtimes']['cowork'] = {'app_installed': Path('/Applications/Claude.app').exists(), 'live_verified': False}
 print(json.dumps(report, indent=2))

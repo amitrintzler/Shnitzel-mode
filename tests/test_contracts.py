@@ -1052,6 +1052,272 @@ class TraceTests(unittest.TestCase):
             start.assert_called_once()
 
 
+def load_central():
+    spec = importlib.util.spec_from_file_location('shnitzel_central', ROOT / 'plugins/shnitzel-mode/scripts/central.py')
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    return module
+
+
+central = load_central()
+
+
+class Capture:
+    """A local OTLP endpoint: records each request, answers with the status in self.status."""
+
+    def __init__(self):
+        import http.server
+        import threading
+        self.requests, self.status = [], 200
+        capture = self
+
+        class Handler(http.server.BaseHTTPRequestHandler):
+            def do_POST(self):
+                body = self.rfile.read(int(self.headers.get('Content-Length', 0)))
+                capture.requests.append({'path': self.path, 'headers': {k.lower(): v for k, v in self.headers.items()}, 'body': json.loads(body)})
+                self.send_response(capture.status)
+                self.end_headers()
+
+            def log_message(self, *_):
+                pass
+
+        self.server = http.server.HTTPServer(('127.0.0.1', 0), Handler)
+        self.url = f'http://127.0.0.1:{self.server.server_port}'
+        threading.Thread(target=self.server.serve_forever, daemon=True).start()
+
+    def close(self):
+        self.server.shutdown()
+        self.server.server_close()
+
+    def spans(self):
+        return [span for request in self.requests for rs in request['body']['resourceSpans']
+                for scope in rs['scopeSpans'] for span in scope['spans']]
+
+
+def attrs(span):
+    out = {}
+    for item in span['attributes']:
+        value = item['value']
+        out[item['key']] = (value.get('stringValue') if 'stringValue' in value else
+                            int(value['intValue']) if 'intValue' in value else
+                            value.get('boolValue') if 'boolValue' in value else
+                            value.get('doubleValue') if 'doubleValue' in value else
+                            [v['stringValue'] for v in value['arrayValue']['values']])
+    return out
+
+
+class CentralTests(unittest.TestCase):
+    EVENT = {'event_id': 'e1', 'session_id': 's1', 'turn_id': 'u1', 'at': '2026-12-18T10:00:00Z',
+             'model': 'claude-opus-5-5', 'feature': 'bug-fix', 'tier': 'Standard', 'playbook': 'bug-fix',
+             'input_tokens': 110, 'uncached_input_tokens': 10, 'cache_read_tokens': 0,
+             'cache_write_5m_tokens': 0, 'cache_write_1h_tokens': 100, 'output_tokens': 40, 'subagent': False}
+    SPAN = {'session_id': 's1', 'turn_id': 'u1', 'at': '2026-12-18T10:00:02Z', 'tool': 'Read',
+            'duration_ms': 1500, 'ok': False, 'feature': 'bug-fix', 'tier': 'Standard'}
+
+    def setUp(self):
+        self.temp = tempfile.TemporaryDirectory()
+        self.addCleanup(self.temp.cleanup)
+        self.state = Path(self.temp.name) / 'state'
+        clean = {k: v for k, v in os.environ.items()
+                 if not k.startswith(('LANGFUSE_', 'SHNITZEL_OTLP', 'SHNITZEL_CENTRAL'))}
+        clean.update({'SHNITZEL_STATE': str(self.state), 'NO_PROXY': '127.0.0.1', 'no_proxy': '127.0.0.1'})
+        self.env = patch.dict(os.environ, clean, clear=True)
+        self.env.start()
+        self.addCleanup(self.env.stop)
+        self.endpoint = Capture()
+        self.addCleanup(self.endpoint.close)
+
+    def langfuse(self):
+        os.environ.update({'LANGFUSE_PUBLIC_KEY': 'pk-lf-test', 'LANGFUSE_SECRET_KEY': 'sk-lf-test',
+                           'LANGFUSE_BASE_URL': self.endpoint.url})
+
+    def outbox(self):
+        path = self.state / 'central/outbox.jsonl'
+        return path.read_text().splitlines() if path.is_file() else []
+
+    def test_nothing_set_up_means_nothing_is_queued_or_sent(self):
+        self.assertIsNone(central.config())
+        self.assertFalse(central.enqueue([self.EVENT], [self.SPAN]))
+        self.assertEqual(self.outbox(), [])
+        self.assertEqual(central.flush(quiet=True), 0)
+        self.assertEqual(self.endpoint.requests, [])
+
+    def test_langfuse_gets_a_generation_and_a_tool_span_with_cost_and_no_content(self):
+        self.langfuse()
+        self.assertTrue(central.enqueue([self.EVENT], [self.SPAN]))
+        self.assertEqual(central.flush(quiet=True), 0)
+        self.assertEqual(self.outbox(), [])
+        [request] = self.endpoint.requests
+        self.assertEqual(request['path'], '/api/public/otel/v1/traces')
+        import base64
+        self.assertEqual(request['headers']['authorization'], 'Basic ' + base64.b64encode(b'pk-lf-test:sk-lf-test').decode())
+        self.assertEqual(request['headers']['x-langfuse-ingestion-version'], '4')
+        generation, tool = self.endpoint.spans()
+        g, t = attrs(generation), attrs(tool)
+        self.assertEqual(g['langfuse.observation.type'], 'generation')
+        self.assertEqual(g['langfuse.observation.model.name'], 'claude-opus-5-5')
+        self.assertEqual(json.loads(g['langfuse.observation.usage_details']),
+                         {'input': 10, 'output': 40, 'input_cache_read': 0, 'input_cache_creation': 100})
+        self.assertGreater(json.loads(g['langfuse.observation.cost_details'])['total'], 0)
+        self.assertEqual(g['langfuse.session.id'], 's1')
+        self.assertIn('feature:bug-fix', g['langfuse.trace.tags'])
+        self.assertIn('runtime:claude_code', g['langfuse.trace.tags'])
+        self.assertEqual(t['langfuse.observation.type'], 'tool')
+        self.assertEqual(t['langfuse.observation.level'], 'ERROR')
+        self.assertEqual(int(tool['endTimeUnixNano']) - int(tool['startTimeUnixNano']), 1_500_000_000)
+        self.assertEqual(generation['traceId'], tool['traceId'])
+        self.assertEqual(len(generation['traceId']), 32)
+        self.assertEqual(len(generation['spanId']), 16)
+        state = json.loads((self.state / 'central/state.json').read_text())
+        self.assertEqual(state['sent_total'], 2)
+        self.assertIsNone(state['last_error'])
+
+    def test_span_ids_are_stable_so_a_resend_updates_instead_of_duplicating(self):
+        first = central.to_spans([{'kind': 'event', 'row': self.EVENT}], None, None, 'mac', '1')
+        again = central.to_spans([{'kind': 'event', 'row': self.EVENT}], None, None, 'mac', '1')
+        self.assertEqual([s['spanId'] for s in first], [s['spanId'] for s in again])
+        self.assertEqual([s['traceId'] for s in first], [s['traceId'] for s in again])
+
+    def test_failed_send_keeps_the_outbox_and_a_later_send_clears_it(self):
+        self.langfuse()
+        central.enqueue([self.EVENT], [self.SPAN])
+        self.endpoint.status = 500
+        self.assertEqual(central.flush(quiet=True), 1)
+        self.assertEqual(len(self.outbox()), 2)
+        self.assertEqual(json.loads((self.state / 'central/state.json').read_text())['last_error'], 'HTTP 500')
+        self.endpoint.status = 200
+        self.assertEqual(central.flush(quiet=True), 0)
+        self.assertEqual(self.outbox(), [])
+        self.assertIsNone(json.loads((self.state / 'central/state.json').read_text())['last_error'])
+
+    def test_cloud_proxy_auth_sends_no_key_of_its_own(self):
+        (self.state / 'central').mkdir(parents=True)
+        (self.state / 'central/proxy-auth').write_text('https://cloud.langfuse.com\n')
+        cfg = central.config()
+        self.assertEqual(cfg['url'], 'https://cloud.langfuse.com/api/public/otel/v1/traces')
+        self.assertNotIn('Authorization', cfg['headers'])
+        (self.state / 'central/proxy-auth').write_text('http://not-https.example\n')
+        self.assertIsNone(central.config())
+
+    def test_off_switch_wins_over_keys(self):
+        self.langfuse()
+        self.assertIsNotNone(central.config())
+        os.environ['SHNITZEL_CENTRAL'] = 'off'
+        self.assertIsNone(central.config())
+        del os.environ['SHNITZEL_CENTRAL']
+        import io
+        with patch('sys.stdout', io.StringIO()):
+            central.main(['off'])
+            self.assertIsNone(central.config())
+            central.main(['on'])
+        self.assertIsNotNone(central.config())
+
+    def test_setup_saves_keys_readable_by_the_owner_only(self):
+        import io
+        import stat
+        with patch('sys.stdin', io.StringIO('pk-lf-abc\nsk-lf-def\n')), patch('sys.stdout', io.StringIO()):
+            self.assertEqual(central.main(['setup', '--url', self.endpoint.url]), 0)
+        path = self.state / 'central/langfuse.env'
+        self.assertEqual(stat.S_IMODE(path.stat().st_mode), 0o600)
+        cfg = central.config()
+        self.assertEqual(cfg['source'], 'langfuse.env')
+        self.assertTrue(cfg['url'].startswith(self.endpoint.url))
+        with patch('sys.stdin', io.StringIO('not-a-key\n')), patch('sys.stderr', io.StringIO()):
+            self.assertEqual(central.main(['setup']), 2)
+
+    def test_usage_hook_queues_for_central_without_waiting_on_the_network(self):
+        import io
+        self.langfuse()
+        transcript = Path(self.temp.name) / 'session.jsonl'
+        transcript.write_text(line(type='user', message={'role': 'user', 'content': 'secret prompt text'})
+                              + turn('m1', 5, tools=[('Read', {'file_path': '/x/secret.py'})]) + tool_result('m1'))
+        with patch.object(usage, 'central_flush') as flush:
+            usage.hook(io.StringIO(json.dumps({'session_id': 's1', 'transcript_path': str(transcript)})))
+        flush.assert_called_once()
+        queued = '\n'.join(self.outbox())
+        self.assertIn('"kind":"event"', queued)
+        self.assertNotIn('secret', queued)
+
+
+class CentralGitTests(unittest.TestCase):
+    """The git destination: a repository the user owns instead of (or beside) a cloud service."""
+
+    def setUp(self):
+        import subprocess
+        self.temp = tempfile.TemporaryDirectory()
+        self.addCleanup(self.temp.cleanup)
+        self.root = Path(self.temp.name)
+        self.remote = self.root / 'data.git'
+        subprocess.run(['git', 'init', '-q', '--bare', str(self.remote)], check=True)
+        clean = {k: v for k, v in os.environ.items()
+                 if not k.startswith(('LANGFUSE_', 'SHNITZEL_OTLP', 'SHNITZEL_CENTRAL', 'CLAUDE_CODE_REMOTE'))}
+        self.env = patch.dict(os.environ, clean, clear=True)
+        self.env.start()
+        self.addCleanup(self.env.stop)
+
+    def machine(self, name, session, at='2026-12-18T10:00:00Z'):
+        os.environ['SHNITZEL_STATE'] = str(self.root / name)
+        os.environ['SHNITZEL_CENTRAL_GIT'] = str(self.remote)
+        event = dict(CentralTests.EVENT, session_id=session, event_id=f'{session}-{at}', at=at)
+        span = dict(CentralTests.SPAN, session_id=session, at=at)
+        self.assertTrue(central.enqueue([event], [span]))
+        return central.flush(quiet=True)
+
+    def files(self):
+        import subprocess
+        out = subprocess.run(['git', '--git-dir', str(self.remote), 'ls-tree', '-r', '--name-only', 'main'],
+                             capture_output=True, text=True)
+        return sorted(out.stdout.split())
+
+    def test_each_session_gets_its_own_file_and_two_machines_both_land(self):
+        self.assertEqual(self.machine('mac', 's1'), 0)
+        self.assertEqual(self.machine('vm', 's2'), 0)
+        self.assertEqual(self.machine('mac', 's1', at='2026-12-18T11:00:00Z'), 0)
+        where = central.where()
+        self.assertEqual(self.files(), [f'usage/2026-12/{where}-s1.jsonl', f'usage/2026-12/{where}-s2.jsonl'])
+        import subprocess
+        text = subprocess.run(['git', '--git-dir', str(self.remote), 'show', f'main:usage/2026-12/{where}-s1.jsonl'],
+                              capture_output=True, text=True).stdout
+        self.assertEqual(len(text.splitlines()), 4)  # two turns, an event and a span each
+        self.assertEqual(central._waiting('git-outbox.jsonl'), 0)
+
+    def test_unreachable_repository_keeps_the_records_and_says_why(self):
+        os.environ['SHNITZEL_STATE'] = str(self.root / 'mac')
+        os.environ['SHNITZEL_CENTRAL_GIT'] = str(self.root / 'missing.git')
+        central.enqueue([CentralTests.EVENT], [])
+        self.assertEqual(central.flush(quiet=True), 1)
+        self.assertEqual(central._waiting('git-outbox.jsonl'), 1)
+        self.assertIn('cannot reach', central._state()['git_last_error'])
+        os.environ['SHNITZEL_CENTRAL_GIT'] = str(self.remote)
+        self.assertEqual(central.flush(quiet=True), 0)
+        self.assertEqual(central._waiting('git-outbox.jsonl'), 0)
+        self.assertIsNone(central._state()['git_last_error'])
+
+    def test_cost_report_reads_every_session_in_the_repository(self):
+        import io
+        self.machine('mac', 's1')
+        self.machine('vm', 's2')
+        out = io.StringIO()
+        with patch('sys.stdout', out):
+            self.assertEqual(central.main(['cost', '--days', '0', '--by', 'where,session_id', '--json']), 0)
+        report = json.loads(out.getvalue())
+        self.assertIn('s1', json.dumps(report))
+        self.assertIn('s2', json.dumps(report))
+
+    def test_setup_git_and_off_switch(self):
+        import io
+        os.environ['SHNITZEL_STATE'] = str(self.root / 'mac')
+        with patch('sys.stdout', io.StringIO()):
+            central.main(['setup-git', str(self.remote), '--branch', 'usage'])
+            self.assertEqual(central.git_config()['branch'], 'usage')
+            self.assertEqual(central.git_config()['source'], 'git-remote')
+            central.main(['off'])
+            self.assertIsNone(central.git_config())
+            self.assertFalse(central.enqueue([CentralTests.EVENT], []))
+            central.main(['on'])
+        self.assertIsNotNone(central.git_config())
+
+
 class RetiredRoleTests(unittest.TestCase):
     def test_installer_drops_its_own_retired_role_lines_only(self):
         with tempfile.TemporaryDirectory() as temp:

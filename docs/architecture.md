@@ -174,6 +174,8 @@ Claude Code only. The Stop and SubagentStop usage hook (`scripts/usage.py`) read
 
 `otel on` is the opt-in second source: Claude Code's own OpenTelemetry, sent as OTLP/HTTP JSON to a sink bound to 127.0.0.1 that writes daily JSONL files. The plugin's SessionStart hook runs `trace.py sink ensure`, which prints nothing (no tokens) and starts the sink only after `otel on`. Prompt and tool-detail logging stay at Claude Code's redacted defaults. A managed-settings OTLP endpoint overrides the local one.
 
+Central data is the opt-in third piece ([central-data.md](central-data.md)). When a destination is set up, the usage hook also appends its new events and spans to an outbox and starts a detached `central.py flush`, which sends them as OTLP/HTTP JSON (one trace per turn, a generation per model call with usage and cost, a span per tool call) and keeps whatever fails for the next turn. A git repository is the other destination: each flush appends to one file per session, commits and pushes, and `central.py cost` / `trace` run the usual reports over every session in it. It sends the same counts and labels the ledger holds. With no destination it does nothing.
+
 ## Collectors and the watch
 
 Collection is deterministic shell with no mutating command: `gh-collect.sh`, `feature-scan.sh`, `scope-check.sh`, `domain-scan.sh`, merged by `digest.sh`. The model only interprets the digest (`watch`, `pr-inbox`, `review-reply`). The digest reports coverage, so a failed query never looks like a healthy empty result, and a PR is "ready" only with completed green checks and a clean merge state. Scheduled runs are read-only and draft only. See [automation.md](automation.md).
@@ -195,6 +197,7 @@ Collection is deterministic shell with no mutating command: `gh-collect.sh`, `fe
 | `lib/upstream.py`, `lib/sync-upstream.mjs`, `bin/upstream-check.sh` | Engine build, validation, activation, rollback |
 | `lib/budget.py`, `bin/budget.py` | Budget preflight and ledger |
 | `plugins/shnitzel-mode/scripts/usage.py`, `bin/shnitzel-cost` | Claude Code usage hook and per-feature cost report |
+| `plugins/shnitzel-mode/scripts/central.py`, `bin/shnitzel-central` | Optional central destinations: outboxes, background OTLP send to Langfuse or any OTLP endpoint, git push to a repository you own |
 | `plugins/shnitzel-mode/scripts/trace.py`, `bin/shnitzel-trace` | Per-turn traces, learning summary, ratings, opt-in local OpenTelemetry sink |
 | `bin/shnitzel-ab.sh` | Shnitzel off/on token comparison in headless Claude Code |
 | `bin/*-collect.sh`, `bin/*-scan.sh`, `bin/digest.sh`, `lib/digest.py` | Read-only collectors |

@@ -7,7 +7,8 @@
 
 Records only counts and labels: skill or command name, playbook file name, stated effort tier, model,
 session id, turn id and timing, stop reason, and tool names with their success and duration (trace-*.jsonl).
-Never prompts, code, tool input, tool output, file contents or reasoning. Turn it off with
+Never prompts, code, tool input, tool output, file contents or reasoning. When a central destination is set
+up (central.py), the same records are queued and sent from a background process. Turn recording off with
 `touch ~/.agents/shnitzel/usage.off` or SHNITZEL_USAGE=off.
 """
 import argparse
@@ -210,6 +211,29 @@ def now():
     return datetime.now(timezone.utc).isoformat()
 
 
+def _central():
+    from importlib.util import module_from_spec, spec_from_file_location
+    spec = spec_from_file_location('shnitzel_central', Path(__file__).resolve().parent / 'central.py')
+    mod = module_from_spec(spec)
+    spec.loader.exec_module(mod)
+    return mod
+
+
+def central_queue(events, spans):
+    """Queue for the central destination when one is set up (central.py); a no-op otherwise."""
+    try:
+        return _central().enqueue(events, spans)
+    except Exception:
+        return False
+
+
+def central_flush():
+    try:
+        _central().flush_in_background()
+    except Exception:
+        pass
+
+
 def hook(stdin=sys.stdin):
     if disabled():
         return
@@ -241,6 +265,8 @@ def hook(stdin=sys.stdin):
                 trace = base / ('trace-' + datetime.now(timezone.utc).strftime('%Y-%m') + '.jsonl')
                 with trace.open('a') as out:
                     out.write(''.join(json.dumps(e, separators=(',', ':')) + '\n' for e in spans))
+        if (events or spans) and central_queue(events, spans):
+            central_flush()
     except Exception as error:  # a usage hook must never break or slow the session
         try:
             base.mkdir(parents=True, exist_ok=True)
@@ -384,13 +410,13 @@ def main(argv=None):
     rep.add_argument('--days', type=int, default=30, help='0 for all time (default 30)')
     rep.add_argument('--session')
     rep.add_argument('--by', default='feature,tier', type=lambda s: [p for p in s.split(',') if p],
-                     help='comma list of feature, tier, model, playbook, subagent, session_id')
+                     help='comma list of feature, tier, model, playbook, subagent, session_id, where (central reports)')
     rep.add_argument('--json', action='store_true')
     args = parser.parse_args(argv)
     if args.action == 'hook':
         hook()
         return 0
-    bad = set(args.by) - {'feature', 'tier', 'model', 'playbook', 'subagent', 'session_id'}
+    bad = set(args.by) - {'feature', 'tier', 'model', 'playbook', 'subagent', 'session_id', 'where'}
     if bad:
         parser.error('unknown --by: ' + ', '.join(sorted(bad)))
     return report(args)

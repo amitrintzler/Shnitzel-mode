@@ -1,0 +1,132 @@
+name: upstream
+
+# Daily: when the pstack-claude port has a new release or original pstack a new version, build and
+# validate the new engine, record config/upstream-lock.json and open a pull request for it.
+# Nothing merges here. Merging the PR is a minor release (the lock changed), published by release.yml.
+# A push to any other branch that changes this pipeline runs it as a dry run: it builds the newest
+# upstream and runs every check, but pushes nothing and opens no PR.
+
+on:
+  push:
+    branches-ignore: [main]
+    paths: ['.github/workflows/upstream.yml', 'bin/upstream-sync.py', 'lib/upstream.py']
+  schedule:
+    - cron: '13 8 * * 0-4'   # Sunday to Thursday, 10:13 Jerusalem in winter
+  workflow_dispatch:
+    inputs:
+      dry_run:
+        description: 'Build and check on the chosen branch, but push nothing and open no PR'
+        type: boolean
+        default: false
+      force:
+        description: 'Build the newest upstream even when the lock already has it'
+        type: boolean
+        default: false
+
+permissions:
+  contents: write
+  pull-requests: write
+  issues: write
+  actions: write
+
+concurrency:
+  group: upstream
+  cancel-in-progress: false
+
+jobs:
+  sync:
+    runs-on: ubuntu-latest
+    env:
+      DRY: ${{ inputs.dry_run || github.event_name == 'push' }}
+      FORCE: ${{ inputs.force || github.event_name == 'push' }}
+      GITHUB_TOKEN: ${{ github.token }}
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ (inputs.dry_run || github.event_name == 'push') && github.ref || 'main' }}
+          fetch-depth: 0
+
+      - name: Git identity
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+
+      - name: Anything new upstream?
+        id: check
+        run: |
+          set -e
+          python3 bin/upstream-sync.py check | tee check.json
+          if [ "$FORCE" = true ]; then
+            python3 -c "import json;d=json.load(open('check.json'));d['update']=True;json.dump(d,open('check.json','w'))"
+          fi
+          python3 - <<'PY'
+          import json, os
+          found = json.load(open('check.json'))
+          latest = found['latest']
+          branch = f"upstream/{latest['port']}-pstack-{latest['original_version']}"
+          with open(os.environ['GITHUB_OUTPUT'], 'a') as out:
+              out.write(f"update={str(found['update']).lower()}\nbranch={branch}\n")
+              out.write(f"title=feat(engine): pstack-claude {latest['port']} on original pstack {latest['original_version']}\n")
+          with open(os.environ['GITHUB_STEP_SUMMARY'], 'a') as summary:
+              summary.write(f"Locked {found['locked']}; latest {latest['port']} on pstack {latest['original_version']}; "
+                            f"{'update' if found['update'] else 'nothing new'}\n")
+          PY
+
+      - name: Already proposed?
+        id: open
+        if: steps.check.outputs.update == 'true' && env.DRY != 'true'
+        run: |
+          if git ls-remote --exit-code --heads origin "${{ steps.check.outputs.branch }}" > /dev/null; then
+            echo "skip=true" >> "$GITHUB_OUTPUT"; echo "${{ steps.check.outputs.branch }} already exists"
+          fi
+
+      - uses: oven-sh/setup-bun@v2
+        if: steps.check.outputs.update == 'true' && steps.open.outputs.skip != 'true'
+
+      - name: Build, validate and record the new engine
+        if: steps.check.outputs.update == 'true' && steps.open.outputs.skip != 'true'
+        run: python3 bin/upstream-sync.py apply $([ "$FORCE" = true ] && echo --force) | tee apply.json
+
+      - name: Checks
+        if: steps.check.outputs.update == 'true' && steps.open.outputs.skip != 'true'
+        run: |
+          set -e
+          sudo apt-get update -qq && sudo apt-get install -y -qq jq
+          bash bin/publish-check.sh
+          python3 -m unittest discover -s tests
+          npm install -g @anthropic-ai/claude-code@2.1.314 > /dev/null
+          claude plugin validate --strict plugins/shnitzel-mode/
+          claude plugin validate .
+
+      - name: Dry run, show what the PR would hold
+        if: steps.check.outputs.update == 'true' && env.DRY == 'true'
+        run: |
+          git commit -qam "${{ steps.check.outputs.title }}" || echo "lock unchanged (forced rebuild of the pinned release)"
+          git show --stat HEAD | tee -a "$GITHUB_STEP_SUMMARY"
+
+      - name: Open the pull request
+        if: steps.check.outputs.update == 'true' && steps.open.outputs.skip != 'true' && env.DRY != 'true'
+        run: |
+          set -e
+          branch="${{ steps.check.outputs.branch }}"
+          title="${{ steps.check.outputs.title }}"
+          git switch -c "$branch"
+          git commit -qam "$title"
+          git push -q origin "$branch"
+          {
+            echo "The daily upstream check found a new release and built it here: the three-way sync, generator, generator check and playbook check passed, then the tests and strict plugin validation."
+            echo
+            echo '```json'
+            cat apply.json
+            echo '```'
+            echo
+            echo "Merging this is a minor Shnitzel release, published by the release workflow. Read the lock diff and the port's release notes before merging."
+          } > body.md
+          if ! gh api "repos/$GITHUB_REPOSITORY/pulls" -f title="$title" -f head="$branch" -f base=main -F body=@body.md --jq .html_url; then
+            # A new repository does not let Actions open pull requests until that setting is turned on.
+            { cat body.md; echo; echo "Branch pushed: https://github.com/$GITHUB_REPOSITORY/compare/main...$branch"; echo; echo "Actions could not open the pull request. Turn on Settings > Actions > General > Allow GitHub Actions to create and approve pull requests."; } > issue.md
+            gh api "repos/$GITHUB_REPOSITORY/issues" -f title="$title" -F body=@issue.md --jq .html_url
+          fi
+          # Pull requests opened with this token do not start CI on their own; ask for it explicitly.
+          gh api -X POST "repos/$GITHUB_REPOSITORY/actions/workflows/ci.yml/dispatches" -f ref="$branch"

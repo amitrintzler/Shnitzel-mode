@@ -96,7 +96,7 @@ Inside Claude Code, `/shnitzel-mode:shnitzel-cost` and `/shnitzel-mode:shnitzel-
 
 ## Releases
 
-Versions follow semver, each release has a CHANGELOG section and a `shnitzel-mode--v<version>` tag, and pushing that tag builds the GitHub Release with its notes and assets. [Releasing](docs/publishing.md) is the full cycle, including how an upstream pstack update becomes a release.
+Releases are automatic. Every merge to main that changes what an install gets (skills, hooks, scripts, the installer, the engine lock) is released: the version is bumped from the commit messages (semver from Conventional Commits), the CHANGELOG section is written, and the `shnitzel-mode--v<version>` tag and the GitHub Release with its assets are created. Docs, README, tests and CI changes alone are not released. [Releasing](docs/publishing.md) has the full cycle, including how an upstream pstack update becomes a release.
 
 ## Contributing
 

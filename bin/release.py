@@ -6,11 +6,19 @@
   bin/release.py check [--tag TAG]    fail unless every version agrees, the CHANGELOG has a written
                                       section for it and, with --tag, TAG is shnitzel-mode--vX.Y.Z
   bin/release.py notes [X.Y.Z]        print that version's CHANGELOG section (the GitHub Release notes)
+  bin/release.py plan                 print, as JSON, whether main should be released now and as which version
+  bin/release.py auto X.Y.Z SINCE     bump to X.Y.Z and write its CHANGELOG section from the commits since tag SINCE
 
-The release workflow runs `check --tag` and `notes`; a maintainer runs `bump` in the release PR.
+The release workflow runs `plan` on every push to main. Changes that ship (skills, hooks, scripts, the
+installer, the lock, the manifests) are released; docs, README, tests and CI changes alone are not. A merged
+change that already set a higher version with a written CHANGELOG section is released as it is; otherwise
+the workflow runs `auto` with a semver bump read from the commits since the last release:
+a `!` after the type or `BREAKING CHANGE` is major, `feat` or a changed upstream lock is minor,
+anything else is patch.
 """
 import json
 import re
+import subprocess
 import sys
 from pathlib import Path
 
@@ -78,7 +86,7 @@ def check(tag=None):
     print(f'release: {version} consistent' + (f', tag {tag} matches' if tag else ''))
 
 
-def bump(new):
+def bump(new, quiet=False):
     if not SEMVER.match(new):
         die(f'{new} is not X.Y.Z')
     old = current()
@@ -103,7 +111,98 @@ def bump(new):
     changelog = ROOT / 'CHANGELOG.md'
     if section(new) is None:
         changelog.write_text(f'# {new}\n\n{PLACEHOLDER}\n\n' + changelog.read_text())
-    print(f'release: {old} -> {new}; write the CHANGELOG section, then run bin/release.py check')
+    if not quiet:
+        print(f'release: {old} -> {new}; write the CHANGELOG section, then run bin/release.py check')
+
+
+# Paths that do not change what an install gets. Everything else ships.
+NO_RELEASE_PREFIXES = ('docs/', 'tests/', '.github/', 'evals/')
+NO_RELEASE_FILES = {'README.md', 'CHANGELOG.md', 'CONTRIBUTING.md', 'CAPABILITIES.md', 'NOTICE.md', 'LICENSE',
+                    '.gitignore', 'plugins/shnitzel-mode/README.md'}
+LOCK = 'config/upstream-lock.json'
+
+
+def ships(path):
+    return path not in NO_RELEASE_FILES and not path.startswith(NO_RELEASE_PREFIXES)
+
+
+def git(*args):
+    return subprocess.run(['git', '-C', str(ROOT), *args], capture_output=True, text=True, check=True).stdout
+
+
+def parse(version):
+    return tuple(int(x) for x in version.split('.'))
+
+
+def tags():
+    found = [line[len(TAG_PREFIX):] for line in git('tag', '-l', TAG_PREFIX + '*').split()]
+    return sorted((v for v in found if SEMVER.match(v)), key=parse)
+
+
+def commits(since):
+    raw = git('log', '--no-merges', '--format=%h%x1f%s%x1f%b%x1e', f'{TAG_PREFIX}{since}..HEAD')
+    return [tuple(part.strip() for part in entry.split('\x1f')) for entry in raw.split('\x1e') if entry.strip()]
+
+
+def level(since, changed):
+    found = commits(since)
+    if any(re.match(r'^\w+(\([^)]*\))?!:', subject) or 'BREAKING CHANGE' in body for _, subject, body in found):
+        return 'major'
+    if LOCK in changed or any(re.match(r'^feat(\([^)]*\))?:', subject) for _, subject, _ in found):
+        return 'minor'
+    return 'patch'
+
+
+def next_version(version, step):
+    major, minor, patch_ = parse(version)
+    return {'major': f'{major + 1}.0.0', 'minor': f'{major}.{minor + 1}.0', 'patch': f'{major}.{minor}.{patch_ + 1}'}[step]
+
+
+def plan():
+    version = current()
+    released = tags()
+    result = {'current': version, 'last': released[-1] if released else None, 'release': False, 'bump': False}
+    written = bool(section(version)) and PLACEHOLDER not in (section(version) or '')
+    if not released:
+        result.update(release=written, version=version,
+                      reason='first release' if written else f'CHANGELOG has no written section for {version}')
+        return result
+    last = released[-1]
+    if parse(version) < parse(last):
+        result['reason'] = f'plugin version {version} is behind the last release {last}'
+        return result
+    if parse(version) > parse(last):
+        result.update(release=written, version=version,
+                      reason='the merged change set the version' if written
+                      else f'CHANGELOG has no written section for {version}')
+        return result
+    changed = [path for path in git('diff', '--name-only', f'{TAG_PREFIX}{last}..HEAD').split() if path]
+    shipping = [path for path in changed if ships(path)]
+    if not shipping:
+        result['reason'] = 'no changes that ship since ' + last + (' (docs, tests or CI only)' if changed else '')
+        return result
+    step = level(last, shipping)
+    result.update(release=True, bump=True, version=next_version(last, step), level=step,
+                  reason=f'{len(shipping)} shipping file(s) changed since {last}', files=shipping[:20])
+    return result
+
+
+def auto(new, since):
+    found = commits(since)
+    if not found:
+        die(f'no commits since {TAG_PREFIX}{since}')
+    changed = [path for path in git('diff', '--name-only', f'{TAG_PREFIX}{since}..HEAD').split() if ships(path)]
+    bump(new, quiet=True)
+    lines = [f'Released automatically from the changes merged since {since}:', '']
+    lines += [f'- {subject} (`{sha}`)' for sha, subject, _ in found]
+    if LOCK in changed:
+        lock = json.loads((ROOT / LOCK).read_text())
+        lines += ['', f"Engine: pstack-claude {lock['port']['tag']} on original pstack {lock['original_version']}."]
+    lines += ['', 'Shipping files changed: ' + ', '.join(f'`{path}`' for path in changed[:15])
+              + (f' and {len(changed) - 15} more' if len(changed) > 15 else '') + '.']
+    changelog = ROOT / 'CHANGELOG.md'
+    changelog.write_text(changelog.read_text().replace(PLACEHOLDER, '\n'.join(lines), 1))
+    print(f'release: {new} written from {len(found)} commit(s) since {since}')
 
 
 def main(argv):
@@ -120,6 +219,10 @@ def main(argv):
         if rest and tag is None:
             die('usage: check [--tag TAG]')
         check(tag)
+    elif cmd == 'plan':
+        print(json.dumps(plan()))
+    elif cmd == 'auto' and len(rest) == 2:
+        auto(*rest)
     elif cmd == 'notes':
         version = rest[0] if rest else current()
         body = section(version)

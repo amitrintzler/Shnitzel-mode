@@ -1089,7 +1089,7 @@ class DiagramTests(unittest.TestCase):
                 stem = ROOT / 'docs' / img[-1]
                 self.assertTrue(stem.with_suffix('.png').is_file(), f'missing {stem}.png')
                 self.assertEqual(stem.with_suffix('.mmd').read_text(), m.group(1),
-                                 f'{doc.name}: source differs from {stem.name}.mmd; edit both and run bin/render-diagrams.sh')
+                                 f'{doc.name}: source differs from {stem.name}.mmd; edit both and run docs/diagrams/render.sh')
                 self.assertIn('<details>', before[before.rfind(img[-1]):], f'{doc.name}: Mermaid source should be folded in <details>')
         self.assertGreater(seen, 0)
 

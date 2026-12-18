@@ -5,7 +5,7 @@
 # tests/test_contracts.py fails if a doc's source and its .mmd file differ.
 # Needs Node; mermaid-cli is fetched by npx on first use.
 set -euo pipefail
-cd "$(dirname "$0")/../docs/diagrams"
+cd "$(dirname "$0")"
 cfg=$(mktemp); trap 'rm -f "$cfg"' EXIT
 echo '{"args":["--no-sandbox"]}' > "$cfg"
 for src in *.mmd; do

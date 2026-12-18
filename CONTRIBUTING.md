@@ -24,7 +24,7 @@ Every collector emits the same item shape: `id`, `kind`, `severity`, `repo`, `ti
 
 ## Diagrams
 
-The GitHub mobile apps do not draw Mermaid, so each diagram in the docs is a PNG in `docs/diagrams/` with its Mermaid source folded underneath. To change one, edit the source in both the doc and its `.mmd` file, then run `bin/render-diagrams.sh` (needs Node). A contract test fails if the two sources differ.
+The GitHub mobile apps do not draw Mermaid, so each diagram in the docs is a PNG in `docs/diagrams/` with its Mermaid source folded underneath. To change one, edit the source in both the doc and its `.mmd` file, then run `docs/diagrams/render.sh` (needs Node). A contract test fails if the two sources differ.
 
 ## Testing
 

@@ -22,7 +22,7 @@ Releases are automatic. Every push to main runs `.github/workflows/release.yml`,
 When something ships, the workflow:
 
 1. **Picks the version.** It reads the commit subjects since the last `shnitzel-mode--v*` tag, using [Conventional Commits](https://www.conventionalcommits.org): a `!` after the type (`feat!:`, `fix(hooks)!:`) or `BREAKING CHANGE` in a body is **major**; `feat:` or a changed `config/upstream-lock.json` is **minor**; anything else is **patch**. A merge that already raised the version itself (with `bin/release.py bump X.Y.Z` and a written CHANGELOG section) is released as that version instead.
-2. **Writes the release.** `bin/release.py auto` runs the same rewrite as `bump` (the three plugin manifests, both versioned marketplace files and the version lines in `README.md`, `CAPABILITIES.md`, `docs/architecture.md`, `docs/mac-setup.md` and the `docs/cloud-sessions.md` setup script) and writes the CHANGELOG section from the commit subjects, the new engine pin when the lock changed, and the shipping files that changed.
+2. **Writes the release.** `bin/release.py auto` runs the same rewrite as `bump` (the three plugin manifests, both versioned marketplace files and the version lines and release tags in `README.md`, `CAPABILITIES.md`, `docs/architecture.md`, `docs/mac-setup.md`, `docs/codex.md`, `docs/cursor.md` and the `docs/cloud-sessions.md` setup script) and writes the CHANGELOG section from the commit subjects, the new engine pin when the lock changed, and the shipping files that changed.
 3. **Checks it.** `bin/release.py check`, `bin/publish-check.sh`, the behavior contracts and strict plugin validation. If any fails, nothing is pushed or published.
 4. **Publishes it.** It pushes the `chore(release): Shnitzel X.Y.Z` commit to main, pushes the annotated tag `shnitzel-mode--vX.Y.Z`, and creates the GitHub Release `Shnitzel X.Y.Z` with the CHANGELOG section as notes and three assets: the source archive, the plugin folder as a zip (loadable with `claude --plugin-url`) and their SHA-256 sums.
 
@@ -43,6 +43,8 @@ claude plugin validate .
 
 CI runs them on every push and pull request.
 
+**Dry run.** **release > Run workflow** with `dry_run` on a branch plans, bumps, checks, tags locally and builds the assets, then keeps them as a run artifact; it pushes and publishes nothing. `pretend_release_at` treats an earlier commit as the last release, to exercise the automatic bump before there is one.
+
 **By hand.** A maintainer can still push a tag with `claude plugin tag --push` from `plugins/shnitzel-mode`; the workflow then releases that tag if it is on main and has no release yet. The **Run workflow** button on the release workflow re-runs the decision for main, for example after a failed run.
 
 **After a release**, install it the way a stranger would, on a machine with no checkout:
@@ -58,7 +60,7 @@ The tag matters beyond the GitHub Release: `scripts/bootstrap.sh` fetches the di
 
 ## From an upstream update to a release
 
-1. `bin/upstream-check.sh --check` compares the latest pstack and port releases with `config/upstream-lock.json`. A scheduled sync can run it daily; it only reports.
+1. The daily upstream workflow does steps 2 and 3 on its own and opens a PR; see [upstream updates](upstream-sync.md#the-daily-workflow). By hand: `bin/upstream-check.sh --check` compares the latest pstack and port releases with `config/upstream-lock.json`.
 2. To take an update, run `bin/upstream-check.sh --build` (and `--apply` to activate it locally). It builds a separate candidate from pristine sources and refuses to activate on a conflict, an undeclared fork, a denylist violation, a broken link or a generator error. [Upstream updates](upstream-sync.md) has the details.
 3. Commit the new lock in a PR. Merging it is a minor release on its own, with the new engine pin in the generated notes. For the fuller entry earlier releases had (the upstream changes that arrive, overlap with Shnitzel's own skills, token impact), run `bin/release.py bump X.Y.Z` in the PR and write the section by hand.
 

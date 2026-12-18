@@ -34,7 +34,9 @@ MANIFESTS = [PLUGIN / '.claude-plugin/plugin.json', PLUGIN / '.codex-plugin/plug
 MARKETPLACES = [ROOT / '.claude-plugin/marketplace.json', ROOT / '.agents/plugins/marketplace.json']
 # Each pattern has one group, the version. Every pattern must match at least once.
 TEXT = {
-    'README.md': [r'Current release: \*\*(' + V + r')\*\*'],
+    'README.md': [r'Current release: \*\*(' + V + r')\*\*', r'shnitzel-mode--v(' + V + r')\b'],
+    'docs/codex.md': [r'shnitzel-mode--v(' + V + r')\b'],
+    'docs/cursor.md': [r'shnitzel-mode--v(' + V + r')\b'],
     'CAPABILITIES.md': [r'Shnitzel (' + V + r') provides'],
     'docs/architecture.md': [r'Current for Shnitzel (' + V + r')\.'],
     'docs/mac-setup.md': [r'Install Shnitzel (' + V + r') in Claude Code'],

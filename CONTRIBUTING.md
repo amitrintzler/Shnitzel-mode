@@ -28,4 +28,4 @@ What runs: `bash -n` on every script, the publish check, the frontmatter and com
 
 ## Releases
 
-Maintainers cut releases as [docs/publishing.md](docs/publishing.md) describes: a release PR made with `bin/release.py bump`, then a tag on main that the release workflow turns into a GitHub Release.
+Merges to main are released automatically when they change what an install gets, as [docs/publishing.md](docs/publishing.md) describes. Use Conventional Commit subjects, because they set the version: `feat:` for something new (minor), `fix:` and the rest for corrections (patch), and `!` after the type for an incompatible change (major). Docs, README, tests and CI changes alone are not released.

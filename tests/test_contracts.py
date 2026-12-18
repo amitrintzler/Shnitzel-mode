@@ -675,6 +675,87 @@ class ReleaseTests(unittest.TestCase):
         self.assertIn('shnitzel-mode--v9.8.7', (root / 'docs/cloud-sessions.md').read_text())
 
 
+class AutoReleaseTests(unittest.TestCase):
+    """The release workflow decides from `plan` whether a push to main ships, and as which version."""
+
+    def setUp(self):
+        temp = tempfile.TemporaryDirectory()
+        self.addCleanup(temp.cleanup)
+        self.root = Path(temp.name) / 'repo'
+        shutil.copytree(ROOT, self.root, ignore=shutil.ignore_patterns('.git', '__pycache__'))
+        self.git('init', '-q')
+        self.commit('chore: start', add=True)
+        self.version = self.release('version').strip()
+        self.git('tag', 'shnitzel-mode--v' + self.version)
+
+    def git(self, *args):
+        return subprocess.run(['git', '-C', str(self.root), '-c', 'user.name=t', '-c', 'user.email=t@t', *args],
+                              capture_output=True, text=True, check=True).stdout
+
+    def commit(self, message, path=None, add=False):
+        if path:
+            target = self.root / path
+            target.parent.mkdir(parents=True, exist_ok=True)
+            with target.open('a') as handle:
+                handle.write('\nchanged\n')
+        self.git('add', '-A')
+        self.git('commit', '-q', '--allow-empty', '-m', message)
+
+    def release(self, *args):
+        result = subprocess.run([sys.executable, str(self.root / 'bin/release.py'), *args],
+                                capture_output=True, text=True)
+        self.assertEqual(result.returncode, 0, result.stderr)
+        return result.stdout
+
+    def plan(self):
+        return json.loads(self.release('plan'))
+
+    def step(self, level):
+        major, minor, patch = (int(x) for x in self.version.split('.'))
+        return {'major': f'{major + 1}.0.0', 'minor': f'{major}.{minor + 1}.0',
+                'patch': f'{major}.{minor}.{patch + 1}'}[level]
+
+    def test_docs_readme_tests_and_ci_do_not_release(self):
+        for path in ('README.md', 'docs/publishing.md', 'tests/test_contracts.py', '.github/workflows/ci.yml'):
+            self.commit('docs: ' + path, path)
+        plan = self.plan()
+        self.assertFalse(plan['release'], plan)
+
+    def test_a_skill_fix_is_a_patch_release(self):
+        self.commit('docs: words', 'README.md')
+        self.commit('fix: skill wording', 'plugins/shnitzel-mode/skills/access-review/SKILL.md')
+        plan = self.plan()
+        self.assertEqual((plan['release'], plan['bump'], plan['version']), (True, True, self.step('patch')))
+
+    def test_feat_or_an_upstream_pull_is_minor_and_a_breaking_change_is_major(self):
+        self.commit('chore: engine pin', 'config/upstream-lock.json')
+        self.assertEqual(self.plan()['version'], self.step('minor'))
+        self.commit('feat(hooks)!: drop the old hook', 'plugins/shnitzel-mode/hooks/hooks.json')
+        self.assertEqual(self.plan()['version'], self.step('major'))
+
+    def test_auto_writes_a_consistent_release(self):
+        self.commit('feat: new collector', 'schedules/new-collector.txt')
+        new = self.plan()['version']
+        self.release('auto', new, self.version)
+        self.release('check', '--tag', 'shnitzel-mode--v' + new)
+        notes = self.release('notes', new)
+        self.assertIn('feat: new collector', notes)
+        self.assertNotIn('Describe this release.', notes)
+
+    def test_a_merge_that_set_the_version_is_released_as_it_is(self):
+        self.release('bump', '99.0.0')
+        changelog = self.root / 'CHANGELOG.md'
+        changelog.write_text(changelog.read_text().replace('Describe this release.', 'Hand-written notes.', 1))
+        self.commit('chore: release 99.0.0')
+        plan = self.plan()
+        self.assertEqual((plan['release'], plan['bump'], plan['version']), (True, False, '99.0.0'))
+
+    def test_the_first_release_is_the_current_version(self):
+        self.git('tag', '-d', 'shnitzel-mode--v' + self.version)
+        plan = self.plan()
+        self.assertEqual((plan['release'], plan['bump'], plan['version']), (True, False, self.version))
+
+
 class UsageHookTests(unittest.TestCase):
     SECRET = 'PROMPT-SECRET-DO-NOT-STORE'
 

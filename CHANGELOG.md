@@ -1,3 +1,16 @@
+# 1.21.0
+
+Released automatically from the changes merged since 1.20.0:
+
+- feat(central): a git repository as a destination, no cloud service needed (`53644da`)
+- fix(central): runtime tag without a model-like slug (`fc2d01e`)
+- feat(central): tag each turn with its runtime (`67017f8`)
+- feat(central): send every session's ledger and traces to one place (`655c8f8`)
+- docs: keep the diagram renderer under docs so the change ships nothing (`9da0505`)
+- docs: show the architecture diagrams as images for the GitHub mobile apps (`a989e4a`)
+
+Shipping files changed: `bin/cloud-setup.sh`, `bin/doctor.py`, `bin/shnitzel-central`, `plugins/shnitzel-mode/scripts/central.py`, `plugins/shnitzel-mode/scripts/usage.py`.
+
 # 1.20.0
 
 Released automatically from the changes merged since 1.19.0:

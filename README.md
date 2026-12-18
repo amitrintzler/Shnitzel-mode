@@ -5,7 +5,7 @@
 
 Shnitzel is an effort-aware layer for coding agents that sits on top of [pstack](https://github.com/cursor/plugins) and its poteto-mode. It decides how much process a request deserves before any of it runs. A question gets a direct answer. A small, reversible edit gets one agent and a targeted check. Only architecture, production risk or real uncertainty gets the full pstack workflow. Every turn's tokens and time are recorded on your machine, so you can see what each feature costs.
 
-Current release: **1.20.0**, with its engine pinned to pstack-claude v0.9.185 on original pstack 0.15.51. Release notes are in the [CHANGELOG](CHANGELOG.md) and on the [Releases page](https://github.com/amitrintzler/shnitzel-mode/releases).
+Current release: **1.21.0**, with its engine pinned to pstack-claude v0.9.185 on original pstack 0.15.51. Release notes are in the [CHANGELOG](CHANGELOG.md) and on the [Releases page](https://github.com/amitrintzler/shnitzel-mode/releases).
 
 ## Credits
 
@@ -43,7 +43,7 @@ Then run `/setup-shnitzel-mode` once. A marketplace install copies only the plug
 ```bash
 git clone https://github.com/amitrintzler/shnitzel-mode.git ~/src/shnitzel-mode
 cd ~/src/shnitzel-mode
-git checkout shnitzel-mode--v1.20.0           # a tested release, not main
+git checkout shnitzel-mode--v1.21.0           # a tested release, not main
 bin/upstream-check.sh --locked --apply        # the exact engine in config/upstream-lock.json
 ./install.sh                                  # dry run: shows every change
 ./install.sh --apply claude
@@ -59,7 +59,7 @@ Cloud sessions start on a fresh machine and read nothing from your `~/.claude`, 
 ### Codex
 
 ```bash
-codex plugin marketplace add amitrintzler/shnitzel-mode --ref shnitzel-mode--v1.20.0
+codex plugin marketplace add amitrintzler/shnitzel-mode --ref shnitzel-mode--v1.21.0
 codex plugin add shnitzel-mode@shnitzel-mode
 ```
 

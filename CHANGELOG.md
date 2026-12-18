@@ -1,3 +1,13 @@
+# 1.18.0
+
+Shnitzel in Claude Code cloud sessions. A cloud session starts on a fresh VM, reads nothing from your own `~/.claude` and does not add marketplaces that a repository declares, so neither the Mac install nor a repo-level `enabledPlugins` entry reaches it. `bin/cloud-setup.sh` builds the locked engine and runs `install.sh --apply claude` there, and [docs/cloud-sessions.md](docs/cloud-sessions.md) gives the setup script to paste into each cloud environment: it clones one tagged release into the folder `scripts/bootstrap.sh` already uses for fetched copies and calls that script before Claude Code starts. The script installs the claude runtime only, leaves OpenTelemetry off and always exits 0, so a network problem gives a session without Shnitzel rather than no session. The doc also covers the claude.ai account plugin route and why it is second (no engine, and a second Stop hook on a computer that ran the installer).
+
+Engine sources fall back to git. The cloud agent proxy refuses codeload.github.com, which `--locked --apply` used for every source tarball, so the build failed there with HTTP 403 (the last four releases were built by hand with `git fetch` and `git archive`). `snapshot()` now tries codeload first and, when that is refused, fetches the exact pinned commit with a shallow `git fetch` and reads the same tree with `git archive`; the extraction, path checks and `.complete` marker are unchanged. `SHNITZEL_GIT_BASE` overrides the git host for tests and mirrors. Measured in a cloud VM: a clean `--locked --apply` builds v0.9.185 in about 9 seconds.
+
+Test fix: the usage report test read `bin/shnitzel-cost` with its default 30-day window over a fixture dated 2026-11-17, so it started failing on main once that date aged out; it now passes `--days 0` like the call above it.
+
+Engine unchanged: pstack-claude v0.9.185 on original pstack 0.15.51; the lock is untouched. Token impact: none; nothing that loads in a session changed.
+
 # 1.17.0
 
 Engine moved to pstack-claude v0.9.185 (`9f54600`), four releases past v0.9.181, still on original pstack 0.15.51 (`aa9d1df`; the port's own pin `b87eb86` is unchanged and carries the same pstack tree). GitHub's API was unreachable from the build environment again, so tags were read with `git ls-remote` and sources taken from public clones at the locked SHAs, then built with `--locked`. The sync is clean with no resolutions and writes no files over the port; the generator, generator check, playbook check and role coverage pass (69 skills). The lock diff is the port tag and SHA only.

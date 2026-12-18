@@ -10,6 +10,7 @@ import sys
 import tempfile
 import unittest
 from unittest.mock import patch
+import urllib.error
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / 'lib'))
@@ -398,6 +399,34 @@ class UpstreamTests(unittest.TestCase):
             self.assertEqual((state / 'previous').resolve(), new.resolve())
 
 
+class SourceFallbackTests(unittest.TestCase):
+    """A host that refuses codeload still builds from the pinned commit over git."""
+
+    def test_refused_download_falls_back_to_git(self):
+        with tempfile.TemporaryDirectory() as temp:
+            temp = Path(temp)
+            repo = temp / 'remote' / 'owner' / 'repo.git'
+            work = temp / 'work'
+            run = lambda *a, cwd=None: subprocess.run(a, cwd=cwd, check=True, capture_output=True, text=True).stdout.strip()
+            run('git', 'init', '-q', str(work))
+            (work / 'pstack' / 'skills').mkdir(parents=True)
+            (work / 'pstack' / 'skills' / 'a.md').write_text('pinned\n')
+            (work / 'other.txt').write_text('x\n')
+            run('git', 'add', '-A', cwd=work)
+            run('git', '-c', 'user.name=t', '-c', 'user.email=t@t', 'commit', '-qm', 'tree', cwd=work)
+            sha = run('git', 'rev-parse', 'HEAD', cwd=work)
+            repo.parent.mkdir(parents=True)
+            run('git', 'clone', '-q', '--bare', str(work), str(repo))
+            run('git', 'config', 'uploadpack.allowAnySHA1InWant', 'true', cwd=repo)
+            refused = urllib.error.HTTPError('https://codeload.github.com', 403, 'Forbidden', {}, None)
+            with patch.dict(os.environ, {'SHNITZEL_GIT_BASE': 'file://' + str(temp / 'remote')}), \
+                    patch('urllib.request.urlopen', side_effect=refused):
+                dest = upstream.snapshot('owner/repo', sha, temp / 'cache', 'pstack')
+            self.assertEqual((dest / 'pstack' / 'skills' / 'a.md').read_text(), 'pinned\n')
+            self.assertFalse((dest / 'other.txt').exists())
+            self.assertEqual((dest / '.complete').read_text().strip(), sha)
+
+
 class EarlyAdoptionTests(unittest.TestCase):
     REL = 'skills/demo/SKILL.md'
     TEXT = 'Read `.cursor/rules/**` and `.cursor/skills/**`.\n'
@@ -709,7 +738,8 @@ class UsageHookTests(unittest.TestCase):
         groups = json.loads(result.stdout)['groups']
         self.assertEqual(groups['feature']['hld']['calls'], 2)
         self.assertEqual(groups['model']['claude-mystery-9']['unpriced_calls'], 1)
-        text = subprocess.run([sys.executable, str(ROOT / 'bin/shnitzel-cost')], capture_output=True, text=True,
+        # --days 0: the fixture's dates are fixed, so the default 30-day window would age them out.
+        text = subprocess.run([sys.executable, str(ROOT / 'bin/shnitzel-cost'), '--days', '0'], capture_output=True, text=True,
                               env={**os.environ}, check=True).stdout
         self.assertIn('not a bill', text)
         self.assertIn('*', text)

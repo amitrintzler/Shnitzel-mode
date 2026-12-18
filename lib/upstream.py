@@ -49,6 +49,37 @@ def dump(path, value):
     tmp.replace(path)
 
 
+def fetch_tarball(repo, sha, scratch):
+    """Source tarball for repo@sha: codeload first, then plain git.
+
+    Claude Code cloud sessions and other proxied hosts can refuse codeload while
+    allowing git over HTTPS, so a refused download falls back to a shallow fetch
+    of the exact commit and `git archive`, which yields the same tree layout.
+    """
+    req = urllib.request.Request(f'https://codeload.github.com/{repo}/tar.gz/{sha}',
+                                 headers={'User-Agent': 'shnitzel-upstream-check'})
+    try:
+        with urllib.request.urlopen(req, timeout=120) as response:
+            return response.read()
+    except OSError as error:  # HTTPError and URLError are OSError subclasses
+        reason = error
+    base = os.environ.get('SHNITZEL_GIT_BASE', 'https://github.com')
+    work = scratch / '.git-fetch'
+    git = ['git', '-c', 'advice.detachedHead=false', '-C', str(work)]
+    try:
+        work.mkdir()
+        subprocess.run(['git', 'init', '-q', str(work)], check=True, capture_output=True)
+        subprocess.run(git + ['fetch', '-q', '--depth', '1', f'{base}/{repo}.git', sha],
+                       check=True, capture_output=True, timeout=300)
+        out = subprocess.run(git + ['archive', '--format=tar.gz', f'--prefix=src-{sha[:12]}/', sha],
+                             check=True, capture_output=True, timeout=300).stdout
+    except (OSError, subprocess.SubprocessError) as error:
+        raise ValueError(f'could not download {repo}@{sha}: codeload ({reason}), git ({error})') from error
+    finally:
+        shutil.rmtree(work, ignore_errors=True)
+    return out
+
+
 def snapshot(repo, sha, cache, prefix=None):
     dest = cache / (repo.replace('/', '__') + '-' + sha)
     if (dest / '.complete').exists():
@@ -56,10 +87,7 @@ def snapshot(repo, sha, cache, prefix=None):
     cache.mkdir(parents=True, exist_ok=True)
     with tempfile.TemporaryDirectory(dir=cache) as scratch:
         scratch = Path(scratch)
-        req = urllib.request.Request(f'https://codeload.github.com/{repo}/tar.gz/{sha}',
-                                     headers={'User-Agent': 'shnitzel-upstream-check'})
-        with urllib.request.urlopen(req, timeout=120) as response:
-            raw = response.read()
+        raw = fetch_tarball(repo, sha, scratch)
         with tarfile.open(fileobj=io.BytesIO(raw), mode='r:gz') as archive:
             for member in archive:
                 parts = Path(member.name).parts[1:]

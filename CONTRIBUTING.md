@@ -22,6 +22,10 @@ Collectors under `bin/` must be deterministic and read-only remotely. Update/ins
 
 Every collector emits the same item shape: `id`, `kind`, `severity`, `repo`, `title`, `url`, `fingerprint`, `detail`. Keep it that way so `digest.sh` can merge new collectors without changes.
 
+## Diagrams
+
+The GitHub mobile apps do not draw Mermaid, so each diagram in the docs is a PNG in `docs/diagrams/` with its Mermaid source folded underneath. To change one, edit the source in both the doc and its `.mmd` file, then run `bin/render-diagrams.sh` (needs Node). A contract test fails if the two sources differ.
+
 ## Testing
 
 What runs: `bash -n` on every script, the publish check, the frontmatter and command parity check, fixtures, and the contract tests in `tests/` (`python3 -m unittest discover -s tests -v`). CI runs all of them plus strict plugin validation. If you change a collector, exercise it against a fixture and say in the pull request what you observed.

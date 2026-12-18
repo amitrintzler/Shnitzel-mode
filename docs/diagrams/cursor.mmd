@@ -1,0 +1,10 @@
+flowchart LR
+  subgraph cursor [Cursor]
+    rule["shnitzel-mode.mdc<br/>(always applied: admission)"]
+    sk["Shnitzel skills + shnitzel-agent"]
+    pp["Cursor's pstack plugin<br/>(poteto-mode, setup-pstack, workflows)"]
+    sheet["~/.cursor/rules/pstack-models.mdc<br/>(written by setup-pstack)"]
+  end
+  rule -->|standard / deep| sk --> pp
+  rule -->|explicit /poteto-mode| pp
+  pp -.-> sheet

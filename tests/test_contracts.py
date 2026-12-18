@@ -1071,5 +1071,28 @@ class RetiredRoleTests(unittest.TestCase):
             self.assertFalse(set(install.RETIRED) & set(install.ROLES + install.PANELS))
 
 
+class DiagramTests(unittest.TestCase):
+    """Mermaid does not render in the GitHub mobile apps, so every diagram in
+    the docs is shown as a committed image with its source folded below it."""
+
+    def test_every_mermaid_block_has_an_image_and_a_matching_source(self):
+        import re
+        docs = list((ROOT / 'docs').rglob('*.md')) + [ROOT / 'README.md']
+        seen = 0
+        for doc in docs:
+            text = doc.read_text()
+            for m in re.finditer(r'```mermaid\n(.*?)```', text, re.S):
+                seen += 1
+                before = text[:m.start()]
+                img = re.findall(r'!\[[^\]]+\]\((diagrams/[\w-]+)\.png\)', before)
+                self.assertTrue(img, f'{doc.name}: a Mermaid block has no image before it')
+                stem = ROOT / 'docs' / img[-1]
+                self.assertTrue(stem.with_suffix('.png').is_file(), f'missing {stem}.png')
+                self.assertEqual(stem.with_suffix('.mmd').read_text(), m.group(1),
+                                 f'{doc.name}: source differs from {stem.name}.mmd; edit both and run bin/render-diagrams.sh')
+                self.assertIn('<details>', before[before.rfind(img[-1]):], f'{doc.name}: Mermaid source should be folded in <details>')
+        self.assertGreater(seen, 0)
+
+
 if __name__ == '__main__':
     unittest.main()

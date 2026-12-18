@@ -1,0 +1,12 @@
+sequenceDiagram
+  participant U as User
+  participant P as Plugin (marketplace copy)
+  participant B as scripts/bootstrap.sh
+  participant D as Distribution in ~/.agents/shnitzel/dist
+  U->>P: claude plugin marketplace add amitrintzler/shnitzel-mode<br/>claude plugin install shnitzel-mode@shnitzel-mode
+  U->>P: /setup-shnitzel-mode
+  P->>B: --print (checkout? cached?)
+  B->>D: on consent, clone tag shnitzel-mode--vVERSION
+  U->>D: bin/upstream-check.sh --locked --build, then --locked --apply
+  U->>D: ./install.sh (dry run) then ./install.sh --apply
+  D-->>U: bin/doctor.py report

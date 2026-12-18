@@ -1,0 +1,13 @@
+flowchart TB
+  user([Request]) --> runtime["Runtime: Claude Code, Codex, Gemini CLI, Cursor, Cowork, local"]
+  runtime --> instr["Standing instruction<br/>(Shnitzel admission, in CLAUDE.md / AGENTS.md / GEMINI.md / START.md,<br/>or the Cursor plugin rule shnitzel-mode.mdc)"]
+  instr -->|question, text, status| direct[Direct: answer, no router]
+  instr -->|clear, bounded, reversible change| focused[Focused: one agent, smallest change, targeted check]
+  instr -->|behaviour or interface change| router["shnitzel-mode skill<br/>(effort, budget, authority rules)"]
+  router --> standard[Standard: matching pstack workflow + required review]
+  router --> deep[Deep: staged plan, two independent reviewers]
+  standard --> engine
+  deep --> engine
+  runtime -->|explicit /poteto-mode| engine["Pinned pstack engine<br/>~/.agents/shnitzel/engines/active"]
+  router -.->|only when relevant| extras["Domain cards (17)<br/>Optional skills (28)"]
+  engine -.-> models["Per-runtime pstack-models.md<br/>(model roles, session hook: off)"]

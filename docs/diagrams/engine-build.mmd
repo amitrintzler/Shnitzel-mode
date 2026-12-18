@@ -1,0 +1,9 @@
+flowchart LR
+  check["upstream-check.sh --check<br/>compare latest vs lock"] --> build
+  subgraph build ["--build (isolated candidate)"]
+    snap["Pristine snapshots<br/>port tag + original pin + original latest"] --> sync["Three-way sync with the port's<br/>substitutions, forks and denylist"]
+    sync --> val["Validate: conflicts, symlinks,<br/>generator + --check, playbooks,<br/>model roles covered"]
+  end
+  val -->|pass + --apply| active["engines/active (symlink)<br/>previous kept for --rollback"]
+  val -->|pass| lock["config/upstream-lock.json<br/>exact SHAs, exclusions, checks"]
+  val -->|fail| keep["Candidate kept for inspection<br/>working engine untouched"]

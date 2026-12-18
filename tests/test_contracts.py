@@ -638,6 +638,43 @@ def tool_result(mid, error=False):
         {'type': 'tool_result', 'tool_use_id': 't' + mid, 'content': 'loaded', 'is_error': error}]})
 
 
+class ReleaseTests(unittest.TestCase):
+    """bin/release.py is what the tag-driven release workflow trusts."""
+
+    def release(self, root, *args):
+        return subprocess.run([sys.executable, str(root / 'bin/release.py'), *args], capture_output=True, text=True)
+
+    def copy(self):
+        temp = tempfile.TemporaryDirectory()
+        self.addCleanup(temp.cleanup)
+        root = Path(temp.name) / 'repo'
+        shutil.copytree(ROOT, root, ignore=shutil.ignore_patterns('.git', '__pycache__'))
+        return root
+
+    def test_repository_is_consistent_and_has_notes(self):
+        version = self.release(ROOT, 'version').stdout.strip()
+        result = self.release(ROOT, 'check', '--tag', 'shnitzel-mode--v' + version)
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertTrue(self.release(ROOT, 'notes').stdout.strip())
+
+    def test_wrong_tag_is_refused(self):
+        self.assertNotEqual(self.release(ROOT, 'check', '--tag', 'shnitzel-mode--v0.0.1').returncode, 0)
+
+    def test_bump_moves_every_version_and_waits_for_notes(self):
+        root = self.copy()
+        self.assertEqual(self.release(root, 'bump', '9.8.7').returncode, 0)
+        self.assertEqual(self.release(root, 'version').stdout.strip(), '9.8.7')
+        result = self.release(root, 'check')
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn('no written section for 9.8.7', result.stderr)
+        self.assertNotIn(' says ', result.stderr)
+        changelog = root / 'CHANGELOG.md'
+        changelog.write_text(changelog.read_text().replace('Describe this release.', 'Test release.', 1))
+        result = self.release(root, 'check', '--tag', 'shnitzel-mode--v9.8.7')
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertIn('shnitzel-mode--v9.8.7', (root / 'docs/cloud-sessions.md').read_text())
+
+
 class UsageHookTests(unittest.TestCase):
     SECRET = 'PROMPT-SECRET-DO-NOT-STORE'
 

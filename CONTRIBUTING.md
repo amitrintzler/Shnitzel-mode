@@ -25,3 +25,7 @@ Every collector emits the same item shape: `id`, `kind`, `severity`, `repo`, `ti
 ## Testing
 
 What runs: `bash -n` on every script, the publish check, the frontmatter and command parity check, fixtures, and the contract tests in `tests/` (`python3 -m unittest discover -s tests -v`). CI runs all of them plus strict plugin validation. If you change a collector, exercise it against a fixture and say in the pull request what you observed.
+
+## Releases
+
+Maintainers cut releases as [docs/publishing.md](docs/publishing.md) describes: a release PR made with `bin/release.py bump`, then a tag on main that the release workflow turns into a GitHub Release.

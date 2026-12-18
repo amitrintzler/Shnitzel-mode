@@ -1,86 +1,107 @@
 # Shnitzel mode
 
-An effort-aware overlay around a current, pinned pstack engine. Ordinary questions get direct answers. Engineering requests get brief approach choices, then the smallest selected workflow that meets the acceptance criteria. Focused edits do not trigger PRDs, HLDs, review panels or the full pstack router.
+[![check](https://github.com/amitrintzler/shnitzel-mode/actions/workflows/ci.yml/badge.svg)](https://github.com/amitrintzler/shnitzel-mode/actions/workflows/ci.yml)
+[![licence: MIT](https://img.shields.io/badge/licence-MIT-blue.svg)](LICENSE)
 
-Version 1.19.0, engine pinned to pstack-claude v0.9.185 on original pstack 0.15.51, which includes `/no-prose`. On a Mac, follow the **[Mac guide](docs/mac-setup.md)** to install, turn on tracing and check the benefit. For Claude Code cloud sessions, one setup script per cloud environment installs it before the session starts: **[cloud sessions](docs/cloud-sessions.md)**. **[Architecture](docs/architecture.md)** explains how it layers on pstack and poteto-mode, effort routing, what loads when, the engine lock, install and the hook, in a few minutes.
+Shnitzel is an effort-aware layer for coding agents that sits on top of [pstack](https://github.com/cursor/plugins) and its poteto-mode. It decides how much process a request deserves before any of it runs. A question gets a direct answer. A small, reversible edit gets one agent and a targeted check. Only architecture, production risk or real uncertainty gets the full pstack workflow. Every turn's tokens and time are recorded on your machine, so you can see what each feature costs.
 
-Only the two Shnitzel entry skills and explicit poteto-mode are linked for discovery by default. The other skills remain available by path and are loaded on demand. `--all-skills` enables full discovery at the cost of additional standing metadata.
+Current release: **1.19.0**, with its engine pinned to pstack-claude v0.9.185 on original pstack 0.15.51. Release notes are in the [CHANGELOG](CHANGELOG.md) and on the [Releases page](https://github.com/amitrintzler/shnitzel-mode/releases).
 
-The 28 optional skills and 17 domain cards remain available, loaded only when relevant. A marketplace plugin install also lists the plugin's own 30 skills to the runtime; see [what is loaded, and when](docs/architecture.md#what-is-loaded-and-when). Deterministic collectors gather state before a model interprets it. Unavailable data is reported explicitly. Hard-budget requests stop before execution when the runtime cannot enforce the requested unit across every call.
+## Credits
 
-## Install from a marketplace
+pstack and poteto-mode are Lauren Tan's work, published in [cursor/plugins](https://github.com/cursor/plugins) under MIT. The cross-runtime port that Shnitzel builds on is Michael Denyer's [pstack-claude](https://github.com/michael-denyer/pstack-claude). Shnitzel is an independent overlay by Amit Rintzler, not an official pstack release. It switches off pstack's automatic session hook so that its own admission rules decide when pstack runs; explicit `/poteto-mode` still runs the full upstream workflow. [NOTICE](NOTICE.md) has the attribution.
+
+## What it adds
+
+- **Admission before process.** Each request gets one of four effort tiers before any workflow runs, so a question or a small edit does not pull in PRDs, HLDs or a review panel. The port's own routing hook already skips pstack for some small edits; Shnitzel makes that decision for every request, with risk counted ahead of diff size.
+- **A choice of approach.** Before implementation it shows the meaningful alternatives in 120 words at most and waits for your pick, then runs the smallest workflow that meets the acceptance criteria.
+- **A locked engine.** The pstack engine is built from exact upstream revisions recorded in `config/upstream-lock.json`. Updates are validated as a separate candidate before activation, and `--rollback` restores the previous engine.
+- **Cost per feature.** Tokens and an estimated USD figure per skill, playbook, effort tier and model, measured on your machine.
+- **Local tracing.** Every turn's duration, tool calls and failures, and how it ended, with your own good / redo / bad ratings; optional OpenTelemetry to a local sink.
+- **Honest budgets.** A hard-budget request stops before execution when the runtime cannot enforce the requested unit across every call.
+- **Platform-engineering skills.** 28 optional skills (cluster upgrades, incident drills, GitOps, cost reviews and more) and 17 domain cards, loaded only when relevant, plus read-only collectors for a daily watch of your repositories.
+
+## Does it save tokens?
+
+Not proven yet, and this README makes no savings claim. What is measured: every turn on your machine, by feature and tier (see [cost and tracing](#cost-and-tracing)). What is not: a controlled comparison against plain pstack or the port's own routing hook. `bin/shnitzel-ab.sh` runs the same tasks with Shnitzel off and on in headless Claude Code and prints median tokens and cost per arm, so you can measure it on your own work. Results will be published here when there are enough runs to mean something.
+
+## Install
+
+You need Python 3 and Git, plus Node/npm and [Bun](https://bun.sh) to build the engine. Claude Code is the main runtime; Codex, Cursor, Gemini CLI and a local model are supported with the limits in [runtime adapters](docs/runtimes.md).
+
+### Claude Code, from the marketplace
 
 ```bash
 claude plugin marketplace add amitrintzler/shnitzel-mode
 claude plugin install shnitzel-mode@shnitzel-mode
-codex plugin marketplace add amitrintzler/shnitzel-mode   # Codex
 ```
 
-Cursor runs original pstack natively, so install Cursor's own pstack plugin from its marketplace, then add Shnitzel as a Cursor plugin: from a checkout, `./install.sh --apply cursor` links it to `~/.cursor/plugins/local/shnitzel-mode` (reload the window afterwards); Teams and Enterprise can import this repository, whose `.cursor-plugin/marketplace.json` lists it. The plugin's always-applied rule carries the same admission text as the other runtimes. Run setup-pstack once so its roles stop using upstream's default models. See [runtime adapters](docs/runtimes.md) for what is and is not verified.
+Then run `/setup-shnitzel-mode` once. A marketplace install copies only the plugin folder, so setup fetches the matching tagged release into `~/.agents/shnitzel/dist`, builds the locked engine and shows the installer's dry run before it changes `CLAUDE.md`. Nothing is written without your go-ahead. To update later, run `claude plugin update shnitzel-mode@shnitzel-mode`, or turn on auto-update for this marketplace in `/plugin`.
 
-Then run setup-shnitzel-mode in each runtime. It fetches the distribution tagged `shnitzel-mode--v<version>` with `scripts/bootstrap.sh` and continues with the steps below; each release needs that tag pushed. Publishing a new version is covered in [docs/publishing.md](docs/publishing.md).
-
-## Setup from a checkout
+### On a Mac, from a checkout
 
 ```bash
-bin/upstream-check.sh --locked --apply   # build the exact engine in config/upstream-lock.json
-./install.sh                       # dry run
-./install.sh --apply               # managed blocks and owned skill symlinks
+git clone https://github.com/amitrintzler/shnitzel-mode.git ~/src/shnitzel-mode
+cd ~/src/shnitzel-mode
+git checkout shnitzel-mode--v1.19.0           # a tested release, not main
+bin/upstream-check.sh --locked --apply        # the exact engine in config/upstream-lock.json
+./install.sh                                  # dry run: shows every change
+./install.sh --apply claude
 bin/doctor.py
 ```
 
-`--locked` installs the engine this release was tested with. Without it, `--check`, `--build` and `--apply` look for a newer port and rewrite the lock; that is the maintainer's update path in [docs/upstream-sync.md](docs/upstream-sync.md).
+The [Mac guide](docs/mac-setup.md) walks through it, including tracing. The installer updates only its own marked blocks, backs up what it touches and refuses to overwrite a skill it does not own; `./install.sh --uninstall --apply claude` puts things back.
 
-Requires Python 3, Git, Node/npm and Bun for engine updates; jq and authenticated gh for GitHub collection. Existing runtime model sheets are preserved; new sheets inherit the parent session until reachable models are configured. Run setup-shnitzel-mode in each runtime. The isolated current CLI toolchain used for acceptance is in `$HOME/.cache/shnitzel/runtime-tools/node_modules/.bin`; global commands are not replaced. Do not assume one vendor's model aliases work elsewhere.
+### Claude Code cloud sessions
 
-For Cursor use `./install.sh --apply cursor`; it is not part of the default target set. For local execution use `./install.sh --apply local --local-root /path/to/project`. Run `bin/cowork-package.py` to build a self-contained `.runtime/cowork` connected folder with its own START.md. See [runtime adapters](docs/runtimes.md) and [acceptance evidence](docs/acceptance.md).
+Cloud sessions start on a fresh machine and read nothing from your `~/.claude`, so paste the setup script from [cloud sessions](docs/cloud-sessions.md) into each cloud environment once. It clones one tagged release and installs it before the session starts, and never fails the session.
 
-The installer updates only its marked blocks, refuses foreign skill collisions and keeps backups outside working repositories. Uninstall restores owned model-sheet changes only if they have not been edited afterward, and never deletes somebody else's skill link. `./install.sh --uninstall --apply` removes the default runtime targets; local installations are removed explicitly from their project.
-
-## What each feature costs
-
-Claude Code records it on its own. The plugin (and `install.sh --apply` for `claude`) adds a Stop and SubagentStop hook that reads the token counts Claude Code already writes to the session transcript and appends them to `~/.agents/shnitzel/usage/ledger-YYYY-MM.jsonl`, tagged with the skill or command that was active, the pstack playbook, the effort tier the turn named, the model and whether a subagent made the call. Nothing to configure. It stores counts and those labels only, never prompts, code, tool output or reasoning, and it never blocks or fails a session.
+### Codex, Cursor, Gemini CLI, Cowork, a local model
 
 ```bash
-bin/shnitzel-cost                       # last 30 days, per feature and per effort tier
-bin/shnitzel-cost --days 0 --by feature,model,playbook,subagent
-bin/shnitzel-cost --json                # the same, for scripts
+codex plugin marketplace add amitrintzler/shnitzel-mode    # Codex
+./install.sh --apply cursor                                # Cursor, from a checkout, next to Cursor's own pstack plugin
+./install.sh --apply local --local-root /path/to/project   # a local model with an AGENTS.md
+bin/cowork-package.py                                      # a self-contained Cowork folder
 ```
 
-In Claude Code, `/shnitzel-mode:shnitzel-cost` prints the same table. Tokens are measured. USD is an estimate from API list prices in [`plugins/shnitzel-mode/config/model-pricing.json`](plugins/shnitzel-mode/config/model-pricing.json), dated there, and is not a bill: on a Claude subscription you are not charged per token. A model missing from that file is counted in tokens and marked `*`. Work that no skill or command claimed shows as `unattributed`, and a turn that named no tier shows as `not stated`; neither is guessed. Turn recording off with `touch ~/.agents/shnitzel/usage.off` (or `install.sh --apply --no-usage-hook` for the installer's hook). Codex, Gemini, Cowork and Cursor are not covered: their hooks do not hand over token usage, so `bin/budget.py record` stays the manual path there.
-
-## Tracing
-
-Every Claude Code turn is also traced locally, from the same transcript the usage hook reads: when it started, how long it ran, the feature, playbook and effort tier, tokens and estimated USD, each tool call with its duration and whether it failed, subagent calls, and how the turn ended (completed, truncated, stopped mid-tool). Spans go to `~/.agents/shnitzel/usage/trace-YYYY-MM.jsonl`. No prompt, code, tool input or output is stored.
-
-```bash
-bin/shnitzel-trace turns                 # recent turns
-bin/shnitzel-trace learn --by tier       # medians per tier, error rate, how turns end, your ratings
-bin/shnitzel-trace rate good             # or redo / bad: label the latest turn for later learning
-bin/shnitzel-trace export --csv > turns.csv
-```
-
-`bin/shnitzel-trace otel on` adds Claude Code's own OpenTelemetry (opt-in). It sets seven `env` keys in `~/.claude/settings.json`, backing the file up first and refusing to overwrite a value you set yourself, and points them at a sink on `127.0.0.1:4328` that the plugin starts at session start and that stops after 12 idle hours. That adds request latency, the effort level actually sent and Claude Code's own cost figure (`bin/shnitzel-trace otel-report`). Claude Code's defaults keep prompts and tool details out of it; Shnitzel does not change them. `otel off` removes exactly those keys. In Claude Code, `/shnitzel-mode:shnitzel-trace` runs the same commands. The [Mac guide](docs/mac-setup.md) walks through it.
+See [runtime adapters](docs/runtimes.md) for what is and is not verified on each.
 
 ## Choosing effort
 
-- Direct: questions, text work and status, with evidence when needed.
-- Focused: clear bounded reversible change, one agent and targeted verification.
-- Standard: relevant pstack workflow with required review.
-- Deep: architecture, production risk, migration or uncertainty, with staged verification.
+- **Direct:** questions, text work and status, with evidence when needed.
+- **Focused:** a clear, bounded, reversible change; one agent and targeted verification.
+- **Standard:** the relevant pstack workflow with its required review.
+- **Deep:** architecture, production risk, migration or uncertainty, with staged verification.
 
-Before implementation, show meaningful alternatives in at most 120 words and wait for a choice. A previously accepted plan or explicit approach already satisfies the choice. Risk overrides diff size. About 20% of an estimated budget is reserved for verification and handoff. Two failed rounds trigger a premise check. No effort tier removes required correctness checks.
+Risk overrides diff size, about 20% of an estimated budget is kept for verification and handoff, and two failed rounds trigger a premise check. No tier removes a required correctness check. Defaults are in [config/effort-policy.json](config/effort-policy.json).
 
-[Effort policy](config/effort-policy.json) configures the defaults. Explicit hard limits use `bin/budget.py preflight`; shipped native adapters do not claim exact hard-cap enforcement. The request-host BudgetLedger is tested accounting infrastructure, not proof that an arbitrary CLI intercepts every model call. [Budget guidance](plugins/shnitzel-mode/skills/shnitzel-mode/references/budgets.md) describes the distinction.
+## Cost and tracing
 
-## Updates and verification
+In Claude Code, the plugin's Stop and SubagentStop hook reads the token counts Claude Code already writes to the session transcript and appends them to `~/.agents/shnitzel/usage/`, tagged with the active skill or command, pstack playbook, effort tier and model. It stores counts and those labels only, never prompts, code or tool output, and it never blocks a session.
 
-`--locked --build` rebuilds recorded source revisions. `--rollback` restores the previous engine. Failed candidates never replace the working engine. [Upstream procedure](docs/upstream-sync.md) explains temporary upstream adaptations, policy differences and provenance.
+```bash
+bin/shnitzel-cost                      # last 30 days, per feature and per effort tier
+bin/shnitzel-trace turns               # recent turns: time, tokens, tool calls, how each ended
+bin/shnitzel-trace rate good           # or redo / bad, to label a turn for later learning
+bin/shnitzel-trace learn --by tier     # medians per tier, error rate and your ratings
+bin/shnitzel-trace otel on             # opt in to Claude Code's own OpenTelemetry, to a local sink
+```
 
-Run `python3 -m unittest discover -s tests -v` and `bin/publish-check.sh`. `bin/shnitzel-ab.sh` runs the same tasks with Shnitzel off and on in headless Claude Code and prints median tokens and cost per arm. Contract tests do not prove that a model follows a skill. Behavioral acceptance and token comparisons are recorded separately, including failures and missing telemetry. The [current architecture](docs/architecture.md) describes 1.18.0. The [earlier architecture review](docs/architecture-review.md) is a historical review of 1.3, not a current verification report, and [acceptance evidence](docs/acceptance.md) records the 1.4 live run.
+Inside Claude Code, `/shnitzel-mode:shnitzel-cost` and `/shnitzel-mode:shnitzel-trace` do the same. Tokens are measured; USD is an estimate from the dated list prices in [model-pricing.json](plugins/shnitzel-mode/config/model-pricing.json) and is not a bill on a subscription. Turn recording off with `touch ~/.agents/shnitzel/usage.off`. Codex, Gemini, Cowork and Cursor hooks do not hand over token usage, so `bin/budget.py record` is the manual path there.
 
-## Collectors
+## How it is built
 
-Configure watch.conf, then run `bin/digest.sh --all --pretty`. Add `--no-state` for an observational run. The digest includes coverage so failed queries cannot masquerade as healthy empty results. Approved PRs need completed successful checks and a clean merge state before being labeled ready. Scheduled runs remain read-only and never post replies.
+[Architecture](docs/architecture.md) explains the layers, what loads when, the engine lock, install and the hook in a few minutes. The engine is built from pristine, exact-revision upstream sources into `~/.agents/shnitzel/engines`; a failed candidate never replaces the working engine. [Upstream updates](docs/upstream-sync.md) covers how new pstack and port releases come in.
 
-MIT. See [NOTICE](NOTICE.md) for the original pstack and port attribution.
+## Releases
+
+Versions follow semver, each release has a CHANGELOG section and a `shnitzel-mode--v<version>` tag, and pushing that tag builds the GitHub Release with its notes and assets. [Releasing](docs/publishing.md) is the full cycle, including how an upstream pstack update becomes a release.
+
+## Contributing
+
+Issues and pull requests are welcome. Run `bin/publish-check.sh` and `python3 -m unittest discover -s tests -v` first; CI runs both plus strict plugin validation. [CONTRIBUTING](CONTRIBUTING.md) has the house rules for skills and collectors.
+
+## Licence
+
+[MIT](LICENSE). The derived engine keeps upstream LICENSE and NOTICE files; see [NOTICE](NOTICE.md).

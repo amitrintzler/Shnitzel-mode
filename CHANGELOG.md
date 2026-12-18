@@ -6,6 +6,8 @@ What changes for an install. The marketplace is `amitrintzler/shnitzel-mode` and
 
 CI now runs the strict plugin validation and the behavior contracts here, which my-stack's root workflow used to do. The plugin's `homepage` and `repository` point at the new repository.
 
+A public README and a release cycle. The README says what Shnitzel is and adds over pstack, credits Lauren Tan's pstack and Michael Denyer's port, gives the install for Claude Code, a Mac checkout, cloud sessions and the other runtimes, explains cost and tracing, and states plainly that token savings against plain pstack are not measured yet. [Releasing](docs/publishing.md) sets the versioning rules and the cycle: `bin/release.py bump` writes a version everywhere it appears, `bin/release.py check` fails unless they all agree and the CHANGELOG has a written section, and pushing a `shnitzel-mode--v<version>` tag runs `.github/workflows/release.yml`, which checks the tag against the version and main, reruns the checks and creates the GitHub Release with the CHANGELOG section as notes, the source archive, the plugin zip and SHA-256 sums. It also covers how an upstream update becomes a release and what each public directory needs. The plugin's `displayName` is now `Shnitzel mode`.
+
 Engine unchanged: pstack-claude v0.9.185 on original pstack 0.15.51; the lock is untouched. Token impact: none; nothing that loads in a session changed.
 
 # 1.18.0

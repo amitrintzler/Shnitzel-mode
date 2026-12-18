@@ -17,6 +17,9 @@ jobs:
       - name: Publish check
         run: bash bin/publish-check.sh
 
+      - name: Versions agree and the CHANGELOG has notes
+        run: python3 bin/release.py check
+
       - name: Plugin manifests validate strictly
         run: |
           npm install -g @anthropic-ai/claude-code@2.1.314 > /dev/null

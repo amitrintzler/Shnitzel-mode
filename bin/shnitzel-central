@@ -1,0 +1,5 @@
+#!/usr/bin/env python3
+"""Send this computer's Shnitzel usage and turn traces to one central place (Langfuse or any OTLP endpoint)."""
+import runpy
+from pathlib import Path
+runpy.run_path(str(Path(__file__).resolve().parents[1] / 'plugins/shnitzel-mode/scripts/central.py'), run_name='__main__')

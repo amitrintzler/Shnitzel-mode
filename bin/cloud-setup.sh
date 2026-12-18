@@ -12,6 +12,11 @@
 #   bin/cloud-setup.sh            build the locked engine, install for claude
 #   bin/cloud-setup.sh --check    report what is installed, change nothing
 #
+# Central data: when the setup script sets SHNITZEL_CENTRAL_URL (for example
+# https://cloud.langfuse.com), every turn's usage and traces are sent there.
+# The key is not in the script: the environment's network secret for that host
+# adds it on the way out. See docs/central-data.md.
+#
 # It installs the claude runtime only, never turns on OpenTelemetry and never
 # fails the session: every problem is reported and the script exits 0, so a
 # broken network leaves you with a session without Shnitzel, not no session.
@@ -26,8 +31,9 @@ summary() {
 import json, sys
 d = json.load(sys.stdin)
 u = (d.get("runtimes") or {}).get("claude", {}).get("usage") or {}
+c = d.get("central") or {}
 print(json.dumps({"engine": d.get("engine"), "usage_hook": u.get("hook_active"),
-                  "hook_errors": u.get("hook_errors")}))' 2>/dev/null || log "doctor unavailable"
+                  "hook_errors": u.get("hook_errors"), "central": c.get("destination") or "off"}))' 2>/dev/null || log "doctor unavailable"
 }
 
 if [ "${1:-}" = "--check" ]; then summary; exit 0; fi
@@ -44,6 +50,12 @@ fi
 if ! "$ROOT/install.sh" --apply claude > /dev/null; then
   log "installer failed; engine built but Shnitzel not linked"; exit 0
 fi
+central_dir="${SHNITZEL_STATE:-$HOME/.agents/shnitzel}/central"
+case "${SHNITZEL_CENTRAL_URL:-}" in
+  https://*) mkdir -p "$central_dir" && printf '%s\n' "$SHNITZEL_CENTRAL_URL" > "$central_dir/proxy-auth" ;;
+  "") ;;
+  *) log "SHNITZEL_CENTRAL_URL must start with https://; central data stays off" ;;
+esac
 log "installed $(python3 -c 'import json,sys;print(json.load(open(sys.argv[1]))["version"])' "$ROOT/plugins/shnitzel-mode/.claude-plugin/plugin.json")"
 summary
 exit 0

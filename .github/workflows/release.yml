@@ -30,6 +30,11 @@ jobs:
           fetch-depth: 0
           ref: ${{ github.ref_type == 'tag' && github.ref || 'main' }}
 
+      - name: Git identity for the release commit and tag
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+
       - name: Decide
         id: plan
         run: |
@@ -70,8 +75,6 @@ jobs:
         run: |
           set -e
           python3 bin/release.py auto "${{ steps.plan.outputs.version }}" "${{ steps.plan.outputs.last }}"
-          git config user.name "github-actions[bot]"
-          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
           git commit -qam "chore(release): Shnitzel ${{ steps.plan.outputs.version }}"
 
       - name: Versions agree and the notes are written

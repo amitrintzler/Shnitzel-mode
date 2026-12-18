@@ -750,6 +750,12 @@ class AutoReleaseTests(unittest.TestCase):
         plan = self.plan()
         self.assertEqual((plan['release'], plan['bump'], plan['version']), (True, False, '99.0.0'))
 
+    def test_the_workflow_sets_a_git_identity_before_it_tags(self):
+        workflow = (ROOT / '.github/workflows/release.yml').read_text()
+        self.assertLess(workflow.index('git config user.name'), workflow.index('git commit'))
+        self.assertLess(workflow.index('git config user.name'), workflow.index('git tag -a'))
+        self.assertIn('git config user.email', workflow.split('- name: Decide')[0])
+
     def test_the_first_release_is_the_current_version(self):
         self.git('tag', '-d', 'shnitzel-mode--v' + self.version)
         plan = self.plan()

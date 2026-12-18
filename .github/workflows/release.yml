@@ -1,0 +1,64 @@
+name: release
+
+on:
+  push:
+    tags:
+      - 'shnitzel-mode--v*'
+
+permissions:
+  contents: write
+
+concurrency:
+  group: release-${{ github.ref_name }}
+  cancel-in-progress: false
+
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Tag matches the version everywhere
+        run: python3 bin/release.py check --tag "$GITHUB_REF_NAME"
+
+      - name: Tagged commit is on main
+        run: |
+          git fetch -q origin main
+          git merge-base --is-ancestor "$GITHUB_SHA" origin/main || {
+            echo "$GITHUB_REF_NAME is not on main; tag the merge commit instead"; exit 1; }
+
+      - name: Install jq
+        run: sudo apt-get update -qq && sudo apt-get install -y -qq jq
+
+      - name: Publish check
+        run: bash bin/publish-check.sh
+
+      - name: Behavior contracts
+        run: python3 -m unittest discover -s tests -v
+
+      - name: Plugin manifests validate strictly
+        run: |
+          npm install -g @anthropic-ai/claude-code@2.1.314 > /dev/null
+          claude plugin validate --strict plugins/shnitzel-mode/
+          claude plugin validate .
+
+      - name: Build release assets
+        run: |
+          set -e
+          version="$(python3 bin/release.py version)"
+          mkdir -p dist
+          git archive --format=tar.gz --prefix="shnitzel-mode-$version/" -o "dist/shnitzel-mode-$version.tar.gz" "$GITHUB_SHA"
+          git archive --format=zip -o "dist/shnitzel-mode-plugin-$version.zip" "$GITHUB_SHA:plugins/shnitzel-mode"
+          (cd dist && sha256sum ./*.tar.gz ./*.zip > SHA256SUMS)
+          python3 bin/release.py notes "$version" > dist/notes.md
+          echo "VERSION=$version" >> "$GITHUB_ENV"
+
+      - name: Create the GitHub Release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release create "$GITHUB_REF_NAME" \
+            "dist/shnitzel-mode-$VERSION.tar.gz" "dist/shnitzel-mode-plugin-$VERSION.zip" dist/SHA256SUMS \
+            --title "Shnitzel $VERSION" --notes-file dist/notes.md --verify-tag

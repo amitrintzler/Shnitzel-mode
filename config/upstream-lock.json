@@ -1,0 +1,45 @@
+{
+  "version": 1,
+  "port": {
+    "repository": "michael-denyer/pstack-claude",
+    "tag": "v0.9.185",
+    "sha": "9f54600a9446925935fd23ce4454272769a2b9d2"
+  },
+  "original": {
+    "repository": "cursor/plugins",
+    "sha": "aa9d1dfec8a1e0a24e6cd71fb4f85d8ce66e75cb"
+  },
+  "original_version": "0.15.51",
+  "port_original_pin": "b87eb865a58305cf57ce461ee02dec56ce4166bd",
+  "resolutions": [],
+  "early_adoptions": [],
+  "port_adaptations": {
+    "reference_inventory": {
+      "added": [],
+      "refreshed": [],
+      "skill_count": 69
+    }
+  },
+  "changed_files": [],
+  "deleted_files": [],
+  "excluded_paths": [
+    ".cursor-plugin/",
+    ".gitignore",
+    "LICENSE",
+    "README.md",
+    "assets/",
+    "automations/",
+    "docs/",
+    "plugin.json",
+    "skills/make-bot-ui/",
+    "skills/poteto-mode/scripts/worktree-audit.sh"
+  ],
+  "excluded_reason": "Port runtime exclusions; original retained in pristine snapshot.",
+  "checks": [
+    "upstream-three-way-sync",
+    "generator",
+    "generator-check",
+    "project-playbooks"
+  ],
+  "policy": "Shnitzel admission precedes pstack; explicit poteto-mode retains full workflow."
+}

@@ -1,0 +1,56 @@
+{
+  "name": "shnitzel-mode",
+  "displayName": "Shnitzel mode",
+  "version": "1.19.0",
+  "description": "Effort-aware routing over a pinned current pstack engine, with runtime-specific model roles, observable collectors and strict budget capability checks.",
+  "author": {
+    "name": "Amit Rintzler"
+  },
+  "homepage": "https://github.com/amitrintzler/shnitzel-mode",
+  "repository": "https://github.com/amitrintzler/shnitzel-mode",
+  "license": "MIT",
+  "keywords": [
+    "shnitzel-mode",
+    "pstack",
+    "poteto-mode",
+    "devops",
+    "platform",
+    "runtime-neutral",
+    "workflow"
+  ],
+  "hooks": {
+    "Stop": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "python3 \"${CLAUDE_PLUGIN_ROOT}/scripts/usage.py\" hook",
+            "timeout": 10
+          }
+        ]
+      }
+    ],
+    "SubagentStop": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "python3 \"${CLAUDE_PLUGIN_ROOT}/scripts/usage.py\" hook",
+            "timeout": 10
+          }
+        ]
+      }
+    ],
+    "SessionStart": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "python3 \"${CLAUDE_PLUGIN_ROOT}/scripts/trace.py\" sink ensure",
+            "timeout": 5
+          }
+        ]
+      }
+    ]
+  }
+}

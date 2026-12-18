@@ -8,6 +8,11 @@ Shnitzel does not replace pstack. It sits in front of it. A short standing instr
 
 ## Layers
 
+![How a request flows through the runtime, the standing instruction, the Shnitzel router and the pstack engine](diagrams/layers.png)
+
+<details>
+<summary>Diagram source (Mermaid)</summary>
+
 ```mermaid
 flowchart TB
   user([Request]) --> runtime["Runtime: Claude Code, Codex, Gemini CLI, Cursor, Cowork, local"]
@@ -23,6 +28,8 @@ flowchart TB
   router -.->|only when relevant| extras["Domain cards (17)<br/>Optional skills (28)"]
   engine -.-> models["Per-runtime pstack-models.md<br/>(model roles, session hook: off)"]
 ```
+
+</details>
 
 | Layer | Owns | Lives in |
 | --- | --- | --- |
@@ -64,6 +71,11 @@ Optional skills cover recurring platform work: `gitops`, `cluster-upgrade`, `pip
 
 Shnitzel never edits pstack content in place. It builds an engine candidate, validates it, and only then switches a symlink.
 
+![Engine build: check, isolated candidate build and validation, then apply, lock or keep the candidate](diagrams/engine-build.png)
+
+<details>
+<summary>Diagram source (Mermaid)</summary>
+
 ```mermaid
 flowchart LR
   check["upstream-check.sh --check<br/>compare latest vs lock"] --> build
@@ -76,6 +88,8 @@ flowchart LR
   val -->|fail| keep["Candidate kept for inspection<br/>working engine untouched"]
 ```
 
+</details>
+
 - `lib/upstream.py` drives it; `lib/sync-upstream.mjs` calls the port's own `tools/sync.mjs` and `tools/generate.mjs`, dry run first. Any denylist hit, undeclared fork, collision or binary conflict stops the build.
 - `--locked --build` rebuilds the recorded revisions; `--rollback` restores the previous engine. Sources are cached under `~/.cache/shnitzel/sources`.
 - The candidate is refused if pstack's `models.json` names a role Shnitzel's default model sheet does not cover, so a new reviewer role cannot silently fall back to its stamped model.
@@ -83,6 +97,11 @@ flowchart LR
 - Engine moves land as pull requests that change the lock, one port version at a time, each with its CHANGELOG entry. See [upstream-sync.md](upstream-sync.md).
 
 ## Install and setup
+
+![Install sequence: marketplace plugin, setup command, bootstrap, engine build and installer](diagrams/install.png)
+
+<details>
+<summary>Diagram source (Mermaid)</summary>
 
 ```mermaid
 sequenceDiagram
@@ -99,6 +118,8 @@ sequenceDiagram
   D-->>U: bin/doctor.py report
 ```
 
+</details>
+
 A marketplace install copies only the plugin folder. The installer, collectors, budget checker and lock live in the wider distribution, so `bootstrap.sh` finds it: the surrounding checkout, a cached copy, or the git tag matching the plugin version. That tag must exist for each release ([publishing.md](publishing.md)). Nothing is built or installed without the user's go-ahead.
 
 `install.sh` (`lib/install.py`) writes only owned things:
@@ -114,6 +135,11 @@ Runtimes: Claude Code, Codex, Gemini CLI, Cursor, a self-contained Cowork folder
 
 pstack started as a Cursor plugin, so Cursor needs no port and no engine build: Cursor's own pstack plugin is the engine, and its skills already speak Cursor's tool names. Shnitzel adds itself as a second plugin.
 
+![In Cursor: the Shnitzel rule and skills sit beside Cursor's own pstack plugin](diagrams/cursor.png)
+
+<details>
+<summary>Diagram source (Mermaid)</summary>
+
 ```mermaid
 flowchart LR
   subgraph cursor [Cursor]
@@ -126,6 +152,8 @@ flowchart LR
   rule -->|explicit /poteto-mode| pp
   pp -.-> sheet
 ```
+
+</details>
 
 - The plugin manifest is `plugins/shnitzel-mode/.cursor-plugin/plugin.json` (skills, agents, rules; no commands, no hooks). The repository root `.cursor-plugin/marketplace.json` lists it, for team imports.
 - `install.sh --apply cursor` links the plugin folder to `~/.cursor/plugins/local/shnitzel-mode`, Cursor's local plugin directory, with the same ownership rules as skill links. It is not part of the default target set, writes no model sheet and links no skills into `~/.agents/skills`, which Cursor also scans.
@@ -152,7 +180,7 @@ Collection is deterministic shell with no mutating command: `gh-collect.sh`, `fe
 
 ## What is verified
 
-- CI on every push: publish check, strict plugin and marketplace validation, 52 contract tests (installer ownership and retired model roles, the Cursor target and rule, version agreement across manifests, budget ledger, usage hook attribution and its settings entry, turn traces, the OpenTelemetry settings and local sink, collectors, engine rollback), collectors on an empty config, and an installer dry run that must write nothing.
+- CI on every push: publish check, strict plugin and marketplace validation, the contract tests (installer ownership and retired model roles, the Cursor target and rule, version agreement across manifests, budget ledger, usage hook attribution and its settings entry, turn traces, the OpenTelemetry settings and local sink, collectors, engine rollback), collectors on an empty config, and an installer dry run that must write nothing.
 - Each engine move passes the port's generator, generator check and playbook check before it is locked.
 - Cursor manifests also pass Cursor's own plugin validator and schemas (run by hand from cursor/plugins, not in CI).
 - Not verified: that a model follows a skill. Cursor support has not been run in a live Cursor session. Live runtime acceptance was last recorded for 1.4 on an older engine ([acceptance.md](acceptance.md)). The only measured token figure is one focused fixture, 80,880 to 51,243 total tokens (36.6% fewer); it is not a benchmark median. A full benchmark is planned, not run.

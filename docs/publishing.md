@@ -43,7 +43,7 @@ claude plugin validate .
 
 CI runs them on every push and pull request.
 
-**Dry run.** **release > Run workflow** with `dry_run` on a branch plans, bumps, checks, tags locally and builds the assets, then keeps them as a run artifact; it pushes and publishes nothing. `pretend_release_at` treats an earlier commit as the last release, to exercise the automatic bump before there is one.
+**Dry run.** Every push to a branch other than main runs the release workflow as a dry run, with the last main commit standing in for the last release, so its summary says what merging the branch would release. **release > Run workflow** with `dry_run` does the same on demand; on any branch but main a run is always dry. A dry run plans, bumps, checks, tags locally and builds the assets, then keeps them as a run artifact; it pushes and publishes nothing. `pretend_release_at` treats an earlier commit as the last release, to exercise the automatic bump before there is one.
 
 **By hand.** A maintainer can still push a tag with `claude plugin tag --push` from `plugins/shnitzel-mode`; the workflow then releases that tag if it is on main and has no release yet. The **Run workflow** button on the release workflow re-runs the decision for main, for example after a failed run.
 

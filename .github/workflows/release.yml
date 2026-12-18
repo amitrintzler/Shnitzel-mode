@@ -7,10 +7,12 @@ name: release
 # - docs, README, tests and CI changes alone are not released.
 # A tag pushed by hand (`claude plugin tag --push`) still releases that tag.
 # Commits and tags pushed here use GITHUB_TOKEN, so they do not start this workflow again.
+# A push to any other branch is a dry run: the last main commit stands in for the last release, so the
+# run shows what merging the branch would release, and it pushes and publishes nothing.
 
 on:
   push:
-    branches: [main]
+    branches: ['**']
     tags: ['shnitzel-mode--v*']
   workflow_dispatch:
     inputs:
@@ -33,11 +35,13 @@ concurrency:
 jobs:
   release:
     runs-on: ubuntu-latest
+    env:
+      DRY: ${{ inputs.dry_run || (github.ref_type == 'branch' && github.ref_name != 'main') }}
     steps:
       - uses: actions/checkout@v4
         with:
           fetch-depth: 0
-          ref: ${{ (github.ref_type == 'tag' || inputs.dry_run) && github.ref || 'main' }}
+          ref: ${{ (github.ref_type == 'tag' || inputs.dry_run || github.ref_name != 'main') && github.ref || 'main' }}
 
       - name: Git identity for the release commit and tag
         run: |
@@ -45,13 +49,15 @@ jobs:
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
 
       - name: Dry run, pretend an earlier commit was the last release
-        if: inputs.dry_run && inputs.pretend_release_at != ''
+        if: env.DRY == 'true' && (github.event_name == 'push' || inputs.pretend_release_at != '')
         run: |
           set -e
+          git fetch -q origin main
           sha="${{ inputs.pretend_release_at }}"
+          [ -n "$sha" ] || sha="$(git merge-base HEAD origin/main)"
           version="$(git show "$sha:plugins/shnitzel-mode/.claude-plugin/plugin.json" | python3 -c 'import json,sys;print(json.load(sys.stdin)["version"])')"
-          git tag "shnitzel-mode--v$version" "$sha"
-          echo "Local tag shnitzel-mode--v$version at $sha (never pushed)"
+          git tag -f "shnitzel-mode--v$version" "$sha"
+          echo "Dry run: local tag shnitzel-mode--v$version at $sha (never pushed)" | tee -a "$GITHUB_STEP_SUMMARY"
 
       - name: Decide
         id: plan
@@ -119,7 +125,7 @@ jobs:
         run: git tag -a "shnitzel-mode--v${{ steps.plan.outputs.version }}" -m "Shnitzel ${{ steps.plan.outputs.version }}"
 
       - name: Push the release commit and tag
-        if: steps.plan.outputs.release == 'true' && github.ref_type != 'tag' && !inputs.dry_run
+        if: steps.plan.outputs.release == 'true' && github.ref_type != 'tag' && env.DRY != 'true'
         run: |
           set -e
           if [ "${{ steps.plan.outputs.bump }}" = true ]; then git push origin HEAD:main; fi
@@ -137,14 +143,14 @@ jobs:
           python3 bin/release.py notes "$version" > dist/notes.md
 
       - name: Dry run, keep the assets and notes for inspection
-        if: steps.plan.outputs.release == 'true' && inputs.dry_run
+        if: steps.plan.outputs.release == 'true' && env.DRY == 'true'
         uses: actions/upload-artifact@v4
         with:
           name: dry-run-release-${{ steps.plan.outputs.version }}
           path: dist/
 
       - name: Create the GitHub Release
-        if: steps.plan.outputs.release == 'true' && !inputs.dry_run
+        if: steps.plan.outputs.release == 'true' && env.DRY != 'true'
         env:
           GH_TOKEN: ${{ github.token }}
         run: |

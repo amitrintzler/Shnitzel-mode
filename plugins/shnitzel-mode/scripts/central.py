@@ -6,6 +6,8 @@
   central.py flush                  send what waits in the outbox now
   central.py backfill [--days N]    queue this computer's existing ledger and traces (default 30 days)
   central.py off | on               stop or resume sending from this computer
+  central.py setup-git URL          also push to a git repository you own (no cloud service)
+  central.py cost [...] | trace [...]   shnitzel-cost / shnitzel-trace over every session in that repository
 
 The usage hook (usage.py) queues each new model call and tool span here and starts a background
 flush, so a turn never waits on the network. Data leaves as OpenTelemetry traces (OTLP/HTTP JSON):
@@ -21,6 +23,13 @@ Where it goes, first match wins:
   ~/.agents/shnitzel/central/proxy-auth written by cloud-setup.sh: the URL only; a cloud
      environment's network secret adds the Authorization header on the way out
 Nothing configured means nothing is sent and nothing is queued.
+
+A git repository is a second, independent destination for people who want no cloud service:
+  SHNITZEL_CENTRAL_GIT=<url or path> (+ SHNITZEL_CENTRAL_GIT_BRANCH, default main), or
+  ~/.agents/shnitzel/central/git-remote written by `setup-git` or cloud-setup.sh
+Each flush appends this computer's new records to usage/<YYYY-MM>/<where>-<session>.jsonl, commits and
+pushes with the git credentials this computer already has. One file per session, so sessions never
+edit the same file. `cost` and `trace` pull it and run the usual reports over all of them.
 """
 import argparse
 import base64
@@ -32,8 +41,11 @@ import json
 import os
 from pathlib import Path
 import platform
+import re
+import shutil
 import subprocess
 import sys
+import tempfile
 import urllib.error
 import urllib.request
 
@@ -93,7 +105,7 @@ def config(env=None):
     """Return {'url', 'headers', 'kind', 'source'} or None when nothing is set up or sending is off."""
     env = os.environ if env is None else env
     base = home()
-    if str(env.get('SHNITZEL_CENTRAL', '')).lower() in ('off', '0', 'false') or (base / 'off').exists():
+    if off(env):
         return None
     if env.get('SHNITZEL_OTLP_TRACES_URL'):
         headers = {}
@@ -120,6 +132,28 @@ def config(env=None):
         return {'url': full, 'kind': 'langfuse', 'source': 'proxy-auth (network secret adds the key)',
                 'headers': {'x-langfuse-ingestion-version': '4'}}
     return None
+
+
+def off(env=None):
+    env = os.environ if env is None else env
+    return str(env.get('SHNITZEL_CENTRAL', '')).lower() in ('off', '0', 'false') or (home() / 'off').exists()
+
+
+def git_config(env=None):
+    """Return {'url', 'branch', 'source'} for the git destination, or None."""
+    env = os.environ if env is None else env
+    if off(env):
+        return None
+    if env.get('SHNITZEL_CENTRAL_GIT'):
+        return {'url': env['SHNITZEL_CENTRAL_GIT'], 'branch': env.get('SHNITZEL_CENTRAL_GIT_BRANCH') or 'main',
+                'source': 'environment'}
+    try:
+        lines = [line.strip() for line in (home() / 'git-remote').read_text().splitlines() if line.strip()]
+    except OSError:
+        return None
+    if not lines:
+        return None
+    return {'url': lines[0], 'branch': lines[1] if len(lines) > 1 else 'main', 'source': 'git-remote'}
 
 
 # ---------- OTLP building ----------
@@ -229,18 +263,24 @@ def payload(spans, origin, release):
 
 # ---------- outbox ----------
 
+def _append(path, events, spans):
+    with path.open('a') as out:
+        for row in events:
+            out.write(json.dumps({'kind': 'event', 'row': row}, separators=(',', ':')) + '\n')
+        for row in spans:
+            out.write(json.dumps({'kind': 'span', 'row': row}, separators=(',', ':')) + '\n')
+
+
 def enqueue(events, spans):
-    """Called by the usage hook. Queues only when a destination is set up; never raises."""
+    """Called by the usage hook. Queues only for the destinations that are set up; never raises."""
     try:
-        if config() is None or not (events or spans):
+        targets = [name for name, cfg in (('outbox.jsonl', config()), ('git-outbox.jsonl', git_config())) if cfg]
+        if not targets or not (events or spans):
             return False
         base = home()
         base.mkdir(parents=True, exist_ok=True)
-        with (base / 'outbox.jsonl').open('a') as out:
-            for row in events:
-                out.write(json.dumps({'kind': 'event', 'row': row}, separators=(',', ':')) + '\n')
-            for row in spans:
-                out.write(json.dumps({'kind': 'span', 'row': row}, separators=(',', ':')) + '\n')
+        for name in targets:
+            _append(base / name, events, spans)
         return True
     except Exception:
         return False
@@ -277,12 +317,170 @@ def send(cfg, body):
         return response.status
 
 
-def flush(quiet=False):
-    cfg = config()
-    base = home()
-    outbox = base / 'outbox.jsonl'
+def _take(outbox):
+    lines = outbox.read_text().splitlines() if outbox.is_file() else []
+    dropped = max(0, len(lines) - OUTBOX_CAP)
+    records = []
+    for line in lines[dropped:]:
+        try:
+            records.append(json.loads(line))
+        except ValueError:
+            pass
+    return records, len(lines), dropped
+
+
+def _keep(outbox, records, sent, read):
+    """Rewrite the outbox with what was not sent plus whatever arrived while we sent."""
+    latest = outbox.read_text().splitlines() if outbox.is_file() else []
+    rest = [json.dumps(r, separators=(',', ':')) for r in records[sent:]] + latest[read:]
+    tmp = outbox.with_suffix('.tmp')
+    tmp.write_text(''.join(line + '\n' for line in rest))
+    tmp.replace(outbox)
+    return len(rest)
+
+
+def _flush_otlp(cfg, quiet):
+    outbox = home() / 'outbox.jsonl'
     if cfg is None or not outbox.is_file():
         return 0
+    records, read, dropped = _take(outbox)
+    usage = _usage()
+    try:
+        pricing = json.loads(usage.PRICING.read_text())
+    except (OSError, ValueError):
+        pricing = None
+    origin, release = where(), version()
+    sent, error = 0, None
+    for start in range(0, len(records), BATCH):
+        chunk = records[start:start + BATCH]
+        try:
+            send(cfg, payload(to_spans(chunk, pricing, usage.price, origin, release), origin, release))
+        except urllib.error.HTTPError as exc:
+            error = f'HTTP {exc.code}'
+            break
+        except Exception as exc:
+            error = type(exc).__name__ + (': ' + str(getattr(exc, 'reason', '')) if getattr(exc, 'reason', None) else '')
+            break
+        sent += len(chunk)
+    waiting = _keep(outbox, records, sent, read)
+    now = datetime.now(timezone.utc).isoformat()
+    update = {'last_attempt_at': now, 'destination': cfg['url'], 'kind': cfg['kind'], 'last_error': error}
+    if sent:
+        update.update({'last_sent_at': now, 'sent_total': _state().get('sent_total', 0) + sent})
+    if dropped:
+        update['dropped_total'] = _state().get('dropped_total', 0) + dropped
+    _state(update)
+    if not quiet:
+        print(f'{cfg["kind"]}: sent {sent}, waiting {waiting}' + (f', error: {error}' if error else ''))
+    return 1 if error else 0
+
+
+# ---------- git destination ----------
+
+def _git(repo, *args, timeout=120):
+    env = dict(os.environ, GIT_TERMINAL_PROMPT='0')
+    env.setdefault('GIT_SSH_COMMAND', 'ssh -o BatchMode=yes')
+    result = subprocess.run(['git', '-C', str(repo), *args], capture_output=True, text=True,
+                            timeout=timeout, env=env, stdin=subprocess.DEVNULL)
+    return result
+
+
+def _git_tip(gcfg):
+    """Bring the local clone to the remote branch tip (or an empty branch), with nothing of ours on top."""
+    repo = home() / 'git-repo'
+    if not (repo / '.git').is_dir():
+        shutil.rmtree(repo, ignore_errors=True)
+        repo.parent.mkdir(parents=True, exist_ok=True)
+        made = subprocess.run(['git', 'init', '-q', str(repo)], capture_output=True, text=True)
+        if made.returncode:
+            raise RuntimeError('git init failed')
+    _git(repo, 'remote', 'remove', 'origin')
+    _git(repo, 'remote', 'add', 'origin', gcfg['url'])
+    branch = gcfg['branch']
+    heads = _git(repo, 'ls-remote', '--heads', 'origin', branch)
+    if heads.returncode:
+        raise RuntimeError('cannot reach ' + gcfg['url'] + ': ' + (heads.stderr.strip().splitlines() or ['unknown'])[-1][:200])
+    _git(repo, 'clean', '-fdq')
+    if heads.stdout.strip():
+        fetched = _git(repo, 'fetch', '-q', '--no-tags', 'origin', branch)
+        if fetched.returncode:
+            raise RuntimeError('fetch failed: ' + (fetched.stderr.strip().splitlines() or ['unknown'])[-1][:200])
+        _git(repo, 'checkout', '-q', '-f', '-B', branch, 'FETCH_HEAD')
+        _git(repo, 'reset', '-q', '--hard', 'FETCH_HEAD')
+    else:  # a new, empty repository or branch: start it
+        _git(repo, 'symbolic-ref', 'HEAD', 'refs/heads/' + branch)
+        _git(repo, 'update-ref', '-d', 'refs/heads/' + branch)
+        _git(repo, 'read-tree', '--empty')
+    _git(repo, 'clean', '-fdq')
+    return repo
+
+
+def _safe(value):
+    return re.sub(r'[^A-Za-z0-9._-]', '_', str(value or 'unknown'))[:80]
+
+
+def _write_records(repo, records, origin):
+    files = {}
+    for record in records:
+        row = record.get('row') or {}
+        month = _safe(str(row.get('at', ''))[:7] or 'unknown')
+        path = repo / 'usage' / month / f"{origin}-{_safe(row.get('session_id'))}.jsonl"
+        files.setdefault(path, []).append(json.dumps(record, separators=(',', ':')))
+    for path, lines in files.items():
+        path.parent.mkdir(parents=True, exist_ok=True)
+        with path.open('a') as out:
+            out.write(''.join(line + '\n' for line in lines))
+
+
+def _flush_git(gcfg, quiet):
+    outbox = home() / 'git-outbox.jsonl'
+    if gcfg is None or not outbox.is_file():
+        return 0
+    records, read, dropped = _take(outbox)
+    origin = where()
+    sent, error = 0, None
+    if records:
+        error = 'push rejected three times'
+        try:
+            for _ in range(3):
+                repo = _git_tip(gcfg)
+                _write_records(repo, records, origin)
+                _git(repo, 'add', 'usage')
+                ident = []
+                if not _git(repo, 'config', 'user.email').stdout.strip():
+                    ident = ['-c', 'user.name=Shnitzel usage', '-c', 'user.email=shnitzel-usage@localhost']
+                committed = _git(repo, *ident, 'commit', '-q', '--no-verify', '-m',
+                                 f'usage: {len(records)} records from {origin}')
+                if committed.returncode:
+                    raise RuntimeError('commit failed: ' + (committed.stderr or committed.stdout).strip()[:200])
+                pushed = _git(repo, 'push', '-q', 'origin', 'HEAD:refs/heads/' + gcfg['branch'])
+                if pushed.returncode == 0:
+                    sent, error = len(records), None
+                    break
+                text = pushed.stderr.lower()
+                if not any(word in text for word in ('rejected', 'fetch first', 'non-fast-forward', 'stale info')):
+                    error = 'push failed: ' + (pushed.stderr.strip().splitlines() or ['unknown'])[-1][:200]
+                    break
+        except Exception as exc:
+            error = type(exc).__name__ + ': ' + str(exc)[:200]
+    waiting = _keep(outbox, records, sent, read)
+    now = datetime.now(timezone.utc).isoformat()
+    update = {'git_last_attempt_at': now, 'git_destination': gcfg['url'], 'git_last_error': error}
+    if sent:
+        update.update({'git_last_sent_at': now, 'git_sent_total': _state().get('git_sent_total', 0) + sent})
+    if dropped:
+        update['git_dropped_total'] = _state().get('git_dropped_total', 0) + dropped
+    _state(update)
+    if not quiet:
+        print(f'git: sent {sent}, waiting {waiting}' + (f', error: {error}' if error else ''))
+    return 1 if error else 0
+
+
+def flush(quiet=False):
+    cfg, gcfg = config(), git_config()
+    if cfg is None and gcfg is None:
+        return 0
+    base = home()
     base.mkdir(parents=True, exist_ok=True)
     with (base / '.lock').open('a') as lock:
         if fcntl:
@@ -290,66 +488,94 @@ def flush(quiet=False):
                 fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
             except OSError:
                 return 0  # another flush is running
-        lines = outbox.read_text().splitlines()
-        dropped = max(0, len(lines) - OUTBOX_CAP)
-        lines = lines[dropped:]
-        records = []
-        for line in lines:
-            try:
-                records.append(json.loads(line))
-            except ValueError:
-                pass
-        usage = _usage()
-        try:
-            pricing = json.loads(usage.PRICING.read_text())
-        except (OSError, ValueError):
-            pricing = None
-        origin, release = where(), version()
-        sent = 0
-        error = None
-        for start in range(0, len(records), BATCH):
-            chunk = records[start:start + BATCH]
-            try:
-                send(cfg, payload(to_spans(chunk, pricing, usage.price, origin, release), origin, release))
-            except urllib.error.HTTPError as exc:
-                error = f'HTTP {exc.code}'
-                break
-            except Exception as exc:
-                error = type(exc).__name__ + (': ' + str(getattr(exc, 'reason', '')) if getattr(exc, 'reason', None) else '')
-                break
-            sent += len(chunk)
-        # Records that arrived while we sent stay queued: keep everything after what we read.
-        latest = outbox.read_text().splitlines()
-        rest = [json.dumps(r, separators=(',', ':')) for r in records[sent:]] + latest[len(lines) + dropped:]
-        tmp = outbox.with_suffix('.tmp')
-        tmp.write_text(''.join(line + '\n' for line in rest))
-        tmp.replace(outbox)
-        now = datetime.now(timezone.utc).isoformat()
-        update = {'last_attempt_at': now, 'destination': cfg['url'], 'kind': cfg['kind']}
-        if sent:
-            update.update({'last_sent_at': now, 'sent_total': _state().get('sent_total', 0) + sent})
-        update['last_error'] = error
-        if dropped:
-            update['dropped_total'] = _state().get('dropped_total', 0) + dropped
-        _state(update)
-        if not quiet:
-            print(f'sent {sent}, waiting {len(rest)}' + (f', error: {error}' if error else ''))
-        return 1 if error else 0
+        return max(_flush_otlp(cfg, quiet), _flush_git(gcfg, quiet))
 
 
 # ---------- commands ----------
 
+def _waiting(name):
+    path = home() / name
+    return len(path.read_text().splitlines()) if path.is_file() else 0
+
+
 def cmd_status(_):
-    cfg = config()
-    outbox = home() / 'outbox.jsonl'
-    waiting = sum(1 for _ in outbox.open()) if outbox.is_file() else 0
+    cfg, gcfg = config(), git_config()
     state = _state()
-    print(json.dumps({'sending': cfg is not None, 'destination': cfg and cfg['url'], 'kind': cfg and cfg['kind'],
-                      'configured_by': cfg and cfg['source'], 'where': where(), 'waiting': waiting,
-                      'sent_total': state.get('sent_total', 0), 'last_sent_at': state.get('last_sent_at'),
-                      'last_error': state.get('last_error'), 'dropped_total': state.get('dropped_total', 0),
-                      'content_sent': 'counts and labels only'}, indent=2))
+    print(json.dumps({'sending': bool(cfg or gcfg), 'where': where(), 'content_sent': 'counts and labels only',
+                      'otlp': cfg and {'destination': cfg['url'], 'kind': cfg['kind'], 'configured_by': cfg['source'],
+                                       'waiting': _waiting('outbox.jsonl'), 'sent_total': state.get('sent_total', 0),
+                                       'last_sent_at': state.get('last_sent_at'), 'last_error': state.get('last_error'),
+                                       'dropped_total': state.get('dropped_total', 0)},
+                      'git': gcfg and {'destination': gcfg['url'], 'branch': gcfg['branch'],
+                                       'configured_by': gcfg['source'], 'waiting': _waiting('git-outbox.jsonl'),
+                                       'sent_total': state.get('git_sent_total', 0),
+                                       'last_sent_at': state.get('git_last_sent_at'),
+                                       'last_error': state.get('git_last_error')}}, indent=2))
     return 0
+
+
+def cmd_setup_git(args):
+    base = home()
+    base.mkdir(parents=True, exist_ok=True)
+    (base / 'git-remote').write_text(args.url.strip() + '\n' + (args.branch or 'main') + '\n')
+    print(f'New turns are pushed to {args.url} ({args.branch or "main"}) with this computer\'s git credentials; '
+          'run `backfill` to send earlier ones.')
+    return 0
+
+
+def _gather(repo, target):
+    """Turn usage/<month>/<where>-<session>.jsonl files into a state folder the usual reports read."""
+    usage_dir = target / 'usage'
+    usage_dir.mkdir(parents=True, exist_ok=True)
+    count = 0
+    for path in sorted((repo / 'usage').glob('*/*.jsonl')):
+        for line in path.read_text().splitlines():
+            try:
+                record = json.loads(line)
+            except ValueError:
+                continue
+            row = dict(record.get('row') or {})
+            row.setdefault('where', path.stem.split('-', 1)[0])
+            month = _safe(str(row.get('at', ''))[:7] or 'unknown')
+            name = 'ledger' if record.get('kind') == 'event' else 'trace' if record.get('kind') == 'span' else None
+            if name:
+                with (usage_dir / f'{name}-{month}.jsonl').open('a') as out:
+                    out.write(json.dumps(row, separators=(',', ':')) + '\n')
+                count += 1
+    return count
+
+
+def cmd_view(args):
+    if args.repo:
+        repo = Path(args.repo).expanduser()
+    else:
+        gcfg = git_config()
+        if gcfg is None:
+            print('No git destination is set up; see `setup-git`, or pass --repo PATH to a clone.', file=sys.stderr)
+            return 2
+        try:
+            repo = _git_tip(gcfg)
+        except Exception as exc:
+            print(f'Could not read {gcfg["url"]}: {exc}', file=sys.stderr)
+            return 1
+    with tempfile.TemporaryDirectory() as temp:
+        if not _gather(repo, Path(temp)):
+            print('No usage records in that repository yet.')
+            return 0
+        old = os.environ.get('SHNITZEL_STATE')
+        os.environ['SHNITZEL_STATE'] = temp
+        try:
+            if args.action == 'cost':
+                return _usage().main(['report', *args.rest]) or 0
+            spec = importlib.util.spec_from_file_location('shnitzel_trace_c', HERE / 'trace.py')
+            trace = importlib.util.module_from_spec(spec)
+            spec.loader.exec_module(trace)
+            return trace.main(args.rest or ['turns']) or 0
+        finally:
+            if old is None:
+                os.environ.pop('SHNITZEL_STATE', None)
+            else:
+                os.environ['SHNITZEL_STATE'] = old
 
 
 def cmd_setup(args):
@@ -378,7 +604,7 @@ def cmd_setup(args):
 
 
 def cmd_backfill(args):
-    if config() is None:
+    if config() is None and git_config() is None:
         print('Nothing is set up to receive data; see `setup`.', file=sys.stderr)
         return 2
     usage = _usage()
@@ -387,7 +613,7 @@ def cmd_backfill(args):
     events = [r for r in usage.load(base, since or None)]
     spans = []
     for path in sorted(base.glob('trace-*.jsonl')):
-        for line in path.open():
+        for line in path.read_text().splitlines():
             try:
                 row = json.loads(line)
             except ValueError:
@@ -412,6 +638,13 @@ def cmd_switch(args):
 
 
 def main(argv=None):
+    argv = list(sys.argv[1:] if argv is None else argv)
+    if argv and argv[0] in ('cost', 'trace'):  # everything after goes to shnitzel-cost / shnitzel-trace
+        rest, repo = argv[1:], None
+        if '--repo' in rest:
+            at = rest.index('--repo')
+            repo, rest = (rest[at + 1] if at + 1 < len(rest) else ''), rest[:at] + rest[at + 2:]
+        return cmd_view(argparse.Namespace(action=argv[0], repo=repo, rest=rest))
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     sub = parser.add_subparsers(dest='action', required=True)
     sub.add_parser('status')
@@ -423,7 +656,15 @@ def main(argv=None):
     bf.add_argument('--days', type=int, default=30, help='0 for everything')
     sub.add_parser('off')
     sub.add_parser('on')
+    sg = sub.add_parser('setup-git')
+    sg.add_argument('url', help='a git repository you can push to, for example https://github.com/you/shnitzel-data.git')
+    sg.add_argument('--branch', default='main')
+    for name in ('cost', 'trace'):
+        sub.add_parser(name, help=f'shnitzel-{name} over the git repository; [--repo PATH] and its own options')
     args = parser.parse_args(argv)
+    if args.action == 'setup-git':
+        return cmd_setup_git(args)
+
     if args.action == 'status':
         return cmd_status(args)
     if args.action == 'setup':

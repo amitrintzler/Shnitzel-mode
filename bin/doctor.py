@@ -95,6 +95,11 @@ try:
     report['central'] = {'destination': _cfg and _cfg['url'], 'configured_by': _cfg and _cfg['source'],
                          'waiting': sum(1 for _ in _outbox.open()) if _outbox.is_file() else 0,
                          'last_sent_at': _cstate.get('last_sent_at'), 'last_error': _cstate.get('last_error')}
+    _gcfg = _central.git_config()
+    report['central']['git'] = _gcfg and {'destination': _gcfg['url'], 'branch': _gcfg['branch'],
+                                          'waiting': _central._waiting('git-outbox.jsonl'),
+                                          'last_sent_at': _cstate.get('git_last_sent_at'),
+                                          'last_error': _cstate.get('git_last_error')}
 except Exception as _error:
     report['central'] = {'destination': None, 'error': type(_error).__name__}
 report['runtimes']['cowork'] = {'app_installed': Path('/Applications/Claude.app').exists(), 'live_verified': False}

@@ -1239,6 +1239,85 @@ class CentralTests(unittest.TestCase):
         self.assertNotIn('secret', queued)
 
 
+class CentralGitTests(unittest.TestCase):
+    """The git destination: a repository the user owns instead of (or beside) a cloud service."""
+
+    def setUp(self):
+        import subprocess
+        self.temp = tempfile.TemporaryDirectory()
+        self.addCleanup(self.temp.cleanup)
+        self.root = Path(self.temp.name)
+        self.remote = self.root / 'data.git'
+        subprocess.run(['git', 'init', '-q', '--bare', str(self.remote)], check=True)
+        clean = {k: v for k, v in os.environ.items()
+                 if not k.startswith(('LANGFUSE_', 'SHNITZEL_OTLP', 'SHNITZEL_CENTRAL', 'CLAUDE_CODE_REMOTE'))}
+        self.env = patch.dict(os.environ, clean, clear=True)
+        self.env.start()
+        self.addCleanup(self.env.stop)
+
+    def machine(self, name, session, at='2026-12-18T10:00:00Z'):
+        os.environ['SHNITZEL_STATE'] = str(self.root / name)
+        os.environ['SHNITZEL_CENTRAL_GIT'] = str(self.remote)
+        event = dict(CentralTests.EVENT, session_id=session, event_id=f'{session}-{at}', at=at)
+        span = dict(CentralTests.SPAN, session_id=session, at=at)
+        self.assertTrue(central.enqueue([event], [span]))
+        return central.flush(quiet=True)
+
+    def files(self):
+        import subprocess
+        out = subprocess.run(['git', '--git-dir', str(self.remote), 'ls-tree', '-r', '--name-only', 'main'],
+                             capture_output=True, text=True)
+        return sorted(out.stdout.split())
+
+    def test_each_session_gets_its_own_file_and_two_machines_both_land(self):
+        self.assertEqual(self.machine('mac', 's1'), 0)
+        self.assertEqual(self.machine('vm', 's2'), 0)
+        self.assertEqual(self.machine('mac', 's1', at='2026-12-18T11:00:00Z'), 0)
+        where = central.where()
+        self.assertEqual(self.files(), [f'usage/2026-12/{where}-s1.jsonl', f'usage/2026-12/{where}-s2.jsonl'])
+        import subprocess
+        text = subprocess.run(['git', '--git-dir', str(self.remote), 'show', f'main:usage/2026-12/{where}-s1.jsonl'],
+                              capture_output=True, text=True).stdout
+        self.assertEqual(len(text.splitlines()), 4)  # two turns, an event and a span each
+        self.assertEqual(central._waiting('git-outbox.jsonl'), 0)
+
+    def test_unreachable_repository_keeps_the_records_and_says_why(self):
+        os.environ['SHNITZEL_STATE'] = str(self.root / 'mac')
+        os.environ['SHNITZEL_CENTRAL_GIT'] = str(self.root / 'missing.git')
+        central.enqueue([CentralTests.EVENT], [])
+        self.assertEqual(central.flush(quiet=True), 1)
+        self.assertEqual(central._waiting('git-outbox.jsonl'), 1)
+        self.assertIn('cannot reach', central._state()['git_last_error'])
+        os.environ['SHNITZEL_CENTRAL_GIT'] = str(self.remote)
+        self.assertEqual(central.flush(quiet=True), 0)
+        self.assertEqual(central._waiting('git-outbox.jsonl'), 0)
+        self.assertIsNone(central._state()['git_last_error'])
+
+    def test_cost_report_reads_every_session_in_the_repository(self):
+        import io
+        self.machine('mac', 's1')
+        self.machine('vm', 's2')
+        out = io.StringIO()
+        with patch('sys.stdout', out):
+            self.assertEqual(central.main(['cost', '--days', '0', '--by', 'where,session_id', '--json']), 0)
+        report = json.loads(out.getvalue())
+        self.assertIn('s1', json.dumps(report))
+        self.assertIn('s2', json.dumps(report))
+
+    def test_setup_git_and_off_switch(self):
+        import io
+        os.environ['SHNITZEL_STATE'] = str(self.root / 'mac')
+        with patch('sys.stdout', io.StringIO()):
+            central.main(['setup-git', str(self.remote), '--branch', 'usage'])
+            self.assertEqual(central.git_config()['branch'], 'usage')
+            self.assertEqual(central.git_config()['source'], 'git-remote')
+            central.main(['off'])
+            self.assertIsNone(central.git_config())
+            self.assertFalse(central.enqueue([CentralTests.EVENT], []))
+            central.main(['on'])
+        self.assertIsNotNone(central.git_config())
+
+
 class RetiredRoleTests(unittest.TestCase):
     def test_installer_drops_its_own_retired_role_lines_only(self):
         with tempfile.TemporaryDirectory() as temp:

@@ -15,7 +15,8 @@
 # Central data: when the setup script sets SHNITZEL_CENTRAL_URL (for example
 # https://cloud.langfuse.com), every turn's usage and traces are sent there.
 # The key is not in the script: the environment's network secret for that host
-# adds it on the way out. See docs/central-data.md.
+# adds it on the way out. SHNITZEL_CENTRAL_GIT (a repository URL) pushes the same
+# records to a git repository instead of, or as well as, Langfuse. See docs/central-data.md.
 #
 # It installs the claude runtime only, never turns on OpenTelemetry and never
 # fails the session: every problem is reported and the script exits 0, so a
@@ -33,7 +34,8 @@ d = json.load(sys.stdin)
 u = (d.get("runtimes") or {}).get("claude", {}).get("usage") or {}
 c = d.get("central") or {}
 print(json.dumps({"engine": d.get("engine"), "usage_hook": u.get("hook_active"),
-                  "hook_errors": u.get("hook_errors"), "central": c.get("destination") or "off"}))' 2>/dev/null || log "doctor unavailable"
+                  "hook_errors": u.get("hook_errors"), "central": c.get("destination") or "off",
+                  "central_git": (c.get("git") or {}).get("destination") or "off"}))' 2>/dev/null || log "doctor unavailable"
 }
 
 if [ "${1:-}" = "--check" ]; then summary; exit 0; fi
@@ -55,6 +57,10 @@ case "${SHNITZEL_CENTRAL_URL:-}" in
   https://*) mkdir -p "$central_dir" && printf '%s\n' "$SHNITZEL_CENTRAL_URL" > "$central_dir/proxy-auth" ;;
   "") ;;
   *) log "SHNITZEL_CENTRAL_URL must start with https://; central data stays off" ;;
+esac
+case "${SHNITZEL_CENTRAL_GIT:-}" in
+  "") ;;
+  *) mkdir -p "$central_dir" && printf '%s\n%s\n' "$SHNITZEL_CENTRAL_GIT" "${SHNITZEL_CENTRAL_GIT_BRANCH:-main}" > "$central_dir/git-remote" ;;
 esac
 log "installed $(python3 -c 'import json,sys;print(json.load(open(sys.argv[1]))["version"])' "$ROOT/plugins/shnitzel-mode/.claude-plugin/plugin.json")"
 summary

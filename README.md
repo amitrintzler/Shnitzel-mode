@@ -102,7 +102,7 @@ bin/shnitzel-trace otel on             # opt in to Claude Code's own OpenTelemet
 
 Inside Claude Code, `/shnitzel-mode:shnitzel-cost` and `/shnitzel-mode:shnitzel-trace` do the same. Tokens are measured; USD is an estimate from the dated list prices in [model-pricing.json](plugins/shnitzel-mode/config/model-pricing.json) and is not a bill on a subscription. Turn recording off with `touch ~/.agents/shnitzel/usage.off`. Codex, Gemini, Cowork and Cursor hooks do not hand over token usage, so `bin/budget.py record` is the manual path there.
 
-To see every computer and cloud session in one place, `bin/shnitzel-central setup` sends the same counts and labels to Langfuse (or any OpenTelemetry endpoint) from a background process; cloud environments use a network secret so the key never sits on the VM. Nothing is sent until you set it up. See [docs/central-data.md](docs/central-data.md).
+To see every computer and cloud session in one place, `bin/shnitzel-central setup` sends the same counts and labels to Langfuse (or any OpenTelemetry endpoint) from a background process; cloud environments use a network secret so the key never sits on the VM. With no cloud service, `bin/shnitzel-central setup-git <repo>` pushes them to a private git repository instead, one file per session, and `bin/shnitzel-central cost` reports over all of them. Nothing is sent until you set one up. See [docs/central-data.md](docs/central-data.md).
 
 ## How it is built
 

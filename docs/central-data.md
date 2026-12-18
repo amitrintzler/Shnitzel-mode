@@ -1,6 +1,9 @@
 # One place for every session's data
 
-Each computer and cloud VM keeps its own Shnitzel ledger in `~/.agents/shnitzel/usage/`. A cloud VM's ledger disappears with the VM, and your Mac's ledger never sees it. `bin/shnitzel-central` sends every Claude Code session's records to one destination you choose, so one view shows the Mac and every cloud session together.
+Each computer and cloud VM keeps its own Shnitzel ledger in `~/.agents/shnitzel/usage/`. A cloud VM's ledger disappears with the VM, and your Mac's ledger never sees it. `bin/shnitzel-central` sends every Claude Code session's records to one place you choose, so one view shows the Mac and every cloud session together. There are two kinds of destination, and you can use either or both:
+
+- **Langfuse, or any OpenTelemetry endpoint:** a hosted trace view with charts.
+- **A git repository you own:** no cloud service; the same reports you run locally, over every session.
 
 ## What is sent
 
@@ -22,6 +25,8 @@ bin/shnitzel-central flush           # send now
 bin/shnitzel-central backfill        # queue and send the last 30 days already on this computer (--days 0 for all)
 bin/shnitzel-central off             # stop sending from this computer; the local ledger keeps recording
 bin/shnitzel-central on
+bin/shnitzel-central cost --by where,feature     # shnitzel-cost over every session in the git repository
+bin/shnitzel-central trace turns                 # shnitzel-trace over the same
 ```
 
 `bin/doctor.py` reports the same under `central`.
@@ -33,7 +38,8 @@ bin/shnitzel-central on
 | **Langfuse Cloud (recommended)** | Built for LLM traces: sessions, per-model token and cost charts, filters by tag (`where:cloud`, `tier:Deep`, `feature:bug-fix`), no server to run. Takes OTLP directly. The free Hobby plan covers personal volume. | An account at a third party, and the data sits in their EU or US region. |
 | Grafana Cloud (OTLP) | Strong dashboards and alerting; one place with any other telemetry you keep. | Cost and token views are dashboards you build yourself. |
 | Self-hosted Langfuse or any OTLP collector | Data stays on infrastructure you control. | A server, a public HTTPS address and upkeep. |
-| A private GitHub repository or a database | Simple to read with scripts. | Needs a write token on every machine, and the trace views are yours to build. Not implemented. |
+| **A private git repository (built in)** | No service or account beyond the git host you already use; plain JSONL you can read with any script; `cost` and `trace` read it directly. | No charts; every machine needs permission to push to that repository. |
+| A database | Queries across everything. | A password on every machine and a server to keep. Not implemented. |
 
 Langfuse is the default here. Any other OTLP/HTTP traces endpoint works through `SHNITZEL_OTLP_TRACES_URL` and `SHNITZEL_OTLP_HEADERS` (`key=value,key=value`).
 
@@ -61,6 +67,21 @@ A cloud environment's environment variables are visible to anyone who uses the e
 3. In the setup script from [cloud-sessions.md](cloud-sessions.md), keep the line `export SHNITZEL_CENTRAL_URL=https://cloud.langfuse.com` (use the US address if that is your region). `cloud-setup.sh` writes it to `~/.agents/shnitzel/central/proxy-auth`; the address only, no key.
 
 A new session in that environment then sends each turn. `cloud-setup.sh --check` prints where data goes.
+
+## A git repository instead of a cloud service
+
+Each flush appends this computer's new records to `usage/<YYYY-MM>/<where>-<session>.jsonl` in the repository, commits and pushes, using the git credentials the computer already has (a credential helper, SSH key or `gh auth`). One file per session, so two sessions never edit the same file; a rejected push is fetched and retried. A failed push keeps the records queued for the next turn. Files hold the same records as the local ledger: `{"kind": "event", "row": {...}}` for a model call and `{"kind": "span", "row": {...}}` for a tool call. No prompt or code is ever in them.
+
+1. Create a **private** repository, for example `shnitzel-data`. It can be empty.
+2. On each computer:
+   ```bash
+   bin/shnitzel-central setup-git https://github.com/<you>/shnitzel-data.git
+   bin/shnitzel-central backfill      # optional: send what this computer already recorded
+   ```
+   `SHNITZEL_CENTRAL_GIT` (and `SHNITZEL_CENTRAL_GIT_BRANCH`, default `main`) in the environment work too.
+3. In a cloud environment's setup script, add `export SHNITZEL_CENTRAL_GIT=https://github.com/<you>/shnitzel-data.git` before `cloud-setup.sh`. The push uses the cloud session's own GitHub access, so the repository has to be one the session may push to. Whether a session may push to a repository other than the one it was started on has not been checked yet.
+
+Read it from any computer with `bin/shnitzel-central cost` and `bin/shnitzel-central trace`, which pull the repository first, or point them at a clone with `--repo PATH`. `--by where` splits the cost by Mac and cloud.
 
 ## Not covered
 

@@ -410,13 +410,13 @@ def main(argv=None):
     rep.add_argument('--days', type=int, default=30, help='0 for all time (default 30)')
     rep.add_argument('--session')
     rep.add_argument('--by', default='feature,tier', type=lambda s: [p for p in s.split(',') if p],
-                     help='comma list of feature, tier, model, playbook, subagent, session_id')
+                     help='comma list of feature, tier, model, playbook, subagent, session_id, where (central reports)')
     rep.add_argument('--json', action='store_true')
     args = parser.parse_args(argv)
     if args.action == 'hook':
         hook()
         return 0
-    bad = set(args.by) - {'feature', 'tier', 'model', 'playbook', 'subagent', 'session_id'}
+    bad = set(args.by) - {'feature', 'tier', 'model', 'playbook', 'subagent', 'session_id', 'where'}
     if bad:
         parser.error('unknown --by: ' + ', '.join(sorted(bad)))
     return report(args)

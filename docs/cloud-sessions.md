@@ -11,8 +11,8 @@ At claude.ai/code, open the environment menu, edit each cloud environment you us
 ```bash
 #!/bin/bash
 # Shnitzel mode in every cloud session that uses this environment.
-ref=shnitzel-mode--v1.19.0
-dist="$HOME/.agents/shnitzel/dist/1.19.0"
+ref=shnitzel-mode--v1.20.0
+dist="$HOME/.agents/shnitzel/dist/1.20.0"
 if [ ! -f "$dist/install.sh" ]; then
   rm -rf "$dist"
   git clone -q --depth 1 --branch "$ref" https://github.com/amitrintzler/shnitzel-mode.git "$dist" || exit 0
@@ -31,7 +31,7 @@ To move to a new release, change the two version strings and start a new session
 Ask Claude to run:
 
 ```bash
-~/.agents/shnitzel/dist/1.19.0/bin/cloud-setup.sh --check
+~/.agents/shnitzel/dist/1.20.0/bin/cloud-setup.sh --check
 ```
 
 It prints the active engine and whether the usage hook is on. `bin/shnitzel-cost` and `bin/shnitzel-trace turns` from the same folder show the turns of that session. The ledger lives on the cloud VM and disappears with it; it does not reach your Mac's ledger.

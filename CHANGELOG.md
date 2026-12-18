@@ -1,3 +1,13 @@
+# 1.20.0
+
+Released automatically from the changes merged since 1.19.0:
+
+- ci(release): dry-run every branch push, never publish from a branch (`15c13de`)
+- feat(release): dry-run mode for the release workflow; Codex and Cursor guides (`eada724`)
+- feat(engine): pull new pstack releases daily into a pull request (`9d4a084`)
+
+Shipping files changed: `bin/release.py`, `bin/upstream-sync.py`, `lib/upstream.py`.
+
 # 1.19.0
 
 Shnitzel moves to its own repository, github.com/amitrintzler/shnitzel-mode. The history of `modes/shnitzel-mode` in my-stack comes with it (a `git subtree split`, so every commit since 2026-10-27 is here with its original date and message), and the repository root is now the distribution: `install.sh`, `bin/`, `lib/`, `config/upstream-lock.json`, the tests and the three marketplace files sit at the top.

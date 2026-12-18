@@ -762,6 +762,46 @@ class AutoReleaseTests(unittest.TestCase):
         self.assertEqual((plan['release'], plan['bump'], plan['version']), (True, False, self.version))
 
 
+class UpstreamSyncTests(unittest.TestCase):
+    """The daily upstream workflow proposes a PR only for a new port release or a new pstack version."""
+
+    def load(self):
+        spec = importlib.util.spec_from_file_location('upstream_sync', ROOT / 'bin/upstream-sync.py')
+        module = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(module)
+        return module
+
+    def fake(self, module, tag, version):
+        import base64
+        lock = json.loads((ROOT / 'config/upstream-lock.json').read_text())
+        module.upstream.resolve = lambda: {'port': {**lock['port'], 'tag': tag}, 'original': lock['original']}
+        body = base64.b64encode(json.dumps({'version': version}).encode()).decode()
+        module.upstream.api = lambda repo, path: {'content': body}
+        return lock
+
+    def test_same_release_is_no_update(self):
+        module = self.load()
+        lock = self.fake(module, None, None)
+        self.fake(module, lock['port']['tag'], lock['original_version'])
+        self.assertFalse(module.status()['update'])
+
+    def test_new_port_tag_or_pstack_version_is_an_update(self):
+        module = self.load()
+        lock = self.fake(module, 'v99.0.0', None)
+        self.fake(module, 'v99.0.0', lock['original_version'])
+        self.assertTrue(module.status()['update'])
+        self.fake(module, lock['port']['tag'], '99.0.0')
+        self.assertTrue(module.status()['update'])
+
+    def test_readme_engine_line_is_rewritable(self):
+        module = self.load()
+        self.assertTrue(module.ENGINE_LINE.search((ROOT / 'README.md').read_text()))
+
+    def test_api_sends_the_ci_token_when_present(self):
+        source = (ROOT / 'lib/upstream.py').read_text()
+        self.assertIn("os.environ.get('GITHUB_TOKEN')", source)
+
+
 class UsageHookTests(unittest.TestCase):
     SECRET = 'PROMPT-SECRET-DO-NOT-STORE'
 

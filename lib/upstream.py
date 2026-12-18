@@ -31,8 +31,12 @@ def bun():
 
 
 def api(repo, path):
-    req = urllib.request.Request('https://api.github.com/repos/' + repo + '/' + path,
-                                 headers={'User-Agent': 'shnitzel-upstream-check'})
+    headers = {'User-Agent': 'shnitzel-upstream-check'}
+    token = os.environ.get('GITHUB_TOKEN')
+    if token:
+        # Optional: CI passes its own token so the daily check is not held to the anonymous rate limit.
+        headers['Authorization'] = 'Bearer ' + token
+    req = urllib.request.Request('https://api.github.com/repos/' + repo + '/' + path, headers=headers)
     with urllib.request.urlopen(req, timeout=40) as response:
         return json.load(response)
 

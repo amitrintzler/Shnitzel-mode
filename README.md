@@ -56,13 +56,25 @@ The [Mac guide](docs/mac-setup.md) walks through it, including tracing. The inst
 
 Cloud sessions start on a fresh machine and read nothing from your `~/.claude`, so paste the setup script from [cloud sessions](docs/cloud-sessions.md) into each cloud environment once. It clones one tagged release and installs it before the session starts, and never fails the session.
 
-### Codex, Cursor, Gemini CLI, Cowork, a local model
+### Codex
 
 ```bash
-codex plugin marketplace add amitrintzler/shnitzel-mode    # Codex
-./install.sh --apply cursor                                # Cursor, from a checkout, next to Cursor's own pstack plugin
-./install.sh --apply local --local-root /path/to/project   # a local model with an AGENTS.md
+codex plugin marketplace add amitrintzler/shnitzel-mode --ref shnitzel-mode--v1.19.0
+codex plugin add shnitzel-mode@shnitzel-mode
+```
+
+That gives Codex the skills. For the admission block in `AGENTS.md` and the locked engine, also run `./install.sh --apply codex` from a checkout. [Codex guide](docs/codex.md).
+
+### Cursor
+
+Install Cursor's own pstack plugin from the Cursor marketplace, then from a checkout run `./install.sh --apply cursor`, which links Shnitzel as a local Cursor plugin with an always-applied admission rule. A live Cursor session has not been tested yet. [Cursor guide](docs/cursor.md).
+
+### Gemini CLI, Cowork, a local model
+
+```bash
+./install.sh --apply gemini                                # Gemini CLI
 bin/cowork-package.py                                      # a self-contained Cowork folder
+./install.sh --apply local --local-root /path/to/project   # a local model with an AGENTS.md
 ```
 
 See [runtime adapters](docs/runtimes.md) for what is and is not verified on each.

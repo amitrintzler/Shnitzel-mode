@@ -2,6 +2,14 @@
 
 Run `bin/upstream-check.sh --check` to compare current releases and the tracked lock. No update runs as a side effect of a normal task.
 
+## The daily workflow
+
+`.github/workflows/upstream.yml` runs Sunday to Thursday at 08:13 UTC. `bin/upstream-sync.py check` asks GitHub for the port's latest release and original pstack's version. When either is new, `bin/upstream-sync.py apply` builds and validates the engine exactly as below in a throwaway state directory, records `config/upstream-lock.json` and updates the README's engine line. The workflow then runs the tests and strict plugin validation, pushes the branch `upstream/<port tag>-pstack-<version>` and opens a pull request. It never merges. Merging the PR is a minor release, which the release workflow publishes. If a build fails, the run fails and nothing is pushed; GitHub emails the repository owner.
+
+Two GitHub details: a pull request opened by the workflow's own token does not start CI by itself, so the workflow dispatches `ci.yml` on the branch; and a new repository does not let Actions open pull requests until **Settings > Actions > General > Allow GitHub Actions to create and approve pull requests** is on. Without it, the workflow opens an issue with a link to the pushed branch instead.
+
+Run it by hand from the Actions tab (**upstream > Run workflow**). `dry_run` builds and checks on the chosen branch and pushes nothing; `force` builds the newest upstream even when the lock already has it. A push to any branch other than main that changes the workflow, `bin/upstream-sync.py` or `lib/upstream.py` runs it as a forced dry run, so changes to the pipeline are tested before they merge.
+
 `--build` downloads immutable source snapshots into the user cache, builds a separate candidate and validates it. `--apply` additionally activates the validated candidate and records `config/upstream-lock.json`. `--locked --build` rebuilds the recorded source revisions. `--rollback` switches back to the previous engine. Install/update needs Python 3, Git, Node/npm, and Bun for the port's generator. No upstream scripts run in the Cowork repository.
 
 The source snapshots remain pristine. A candidate starts from the released cross-runtime port. The updater uses that port's substitution rules, three-way merge and fork registry to apply changes from original pstack's recorded pin through the latest original revision. The manifest lists included files and exclusions with the port's reasons. Original docs and runtime-only assets are retained in the source cache rather than blindly installed as executable skills.

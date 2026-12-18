@@ -1161,6 +1161,7 @@ class CentralTests(unittest.TestCase):
         self.assertGreater(json.loads(g['langfuse.observation.cost_details'])['total'], 0)
         self.assertEqual(g['langfuse.session.id'], 's1')
         self.assertIn('feature:bug-fix', g['langfuse.trace.tags'])
+        self.assertIn('runtime:claude-code', g['langfuse.trace.tags'])
         self.assertEqual(t['langfuse.observation.type'], 'tool')
         self.assertEqual(t['langfuse.observation.level'], 'ERROR')
         self.assertEqual(int(tool['endTimeUnixNano']) - int(tool['startTimeUnixNano']), 1_500_000_000)

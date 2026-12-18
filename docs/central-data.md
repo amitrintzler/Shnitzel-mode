@@ -6,7 +6,7 @@ Each computer and cloud VM keeps its own Shnitzel ledger in `~/.agents/shnitzel/
 
 Exactly what the local ledger holds, and nothing more:
 
-- one trace per turn, named after the feature (`turn: bug-fix`), with the session id, effort tier, Shnitzel version and where it ran (`mac`, `cloud`, `linux`, `windows`; never a host name);
+- one trace per turn, named after the feature (`turn: bug-fix`), with the session id, effort tier, Shnitzel version, the runtime (`claude-code`) and where it ran (`mac`, `cloud`, `linux`, `windows`; never a host name);
 - one generation per model call: model, input, output, cache read and cache write tokens, and the estimated USD from [model-pricing.json](../plugins/shnitzel-mode/config/model-pricing.json);
 - one span per tool call: tool name, duration and whether it succeeded.
 

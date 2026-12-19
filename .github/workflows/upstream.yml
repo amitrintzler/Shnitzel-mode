@@ -1,8 +1,12 @@
 name: upstream
 
 # Daily: when the pstack-claude port has a new release or original pstack a new version, build and
-# validate the new engine, record config/upstream-lock.json and open a pull request for it.
-# Nothing merges here. Merging the PR is a minor release (the lock changed), published by release.yml.
+# validate the new engine, record config/upstream-lock.json, and adopt it with no manual step: the
+# commit goes straight to main and the release workflow publishes it as a minor release.
+# Original pstack changes do not wait for the port: the three-way sync merges them over the port's
+# latest release, and only a real conflict stops the run.
+# Adoption falls back to a pull request when main is protected or has moved, or when the repository
+# variable UPSTREAM_ADOPT is set to `pr`. A scheduled or manual run that fails opens one issue saying so.
 # A push to any other branch that changes this pipeline runs it as a dry run: it builds the newest
 # upstream and runs every check, but pushes nothing and opens no PR.
 
@@ -105,14 +109,31 @@ jobs:
           git commit -qam "${{ steps.check.outputs.title }}" || echo "lock unchanged (forced rebuild of the pinned release)"
           git show --stat HEAD | tee -a "$GITHUB_STEP_SUMMARY"
 
+      - name: Adopt on main
+        id: adopt
+        if: steps.check.outputs.update == 'true' && steps.open.outputs.skip != 'true' && env.DRY != 'true' && vars.UPSTREAM_ADOPT != 'pr'
+        run: |
+          set -e
+          git commit -qam "${{ steps.check.outputs.title }}"
+          if git push -q origin HEAD:main; then
+            echo "adopted=true" >> "$GITHUB_OUTPUT"
+            # Pushes made with this token do not start other workflows; start the release and CI explicitly.
+            gh workflow run release.yml --ref main
+            gh workflow run ci.yml --ref main
+            echo "Adopted on main: ${{ steps.check.outputs.title }}" >> "$GITHUB_STEP_SUMMARY"
+          else
+            echo "adopted=false" >> "$GITHUB_OUTPUT"
+            echo "main refused the push (protected, or it moved); opening a pull request instead" >> "$GITHUB_STEP_SUMMARY"
+          fi
+
       - name: Open the pull request
-        if: steps.check.outputs.update == 'true' && steps.open.outputs.skip != 'true' && env.DRY != 'true'
+        if: steps.check.outputs.update == 'true' && steps.open.outputs.skip != 'true' && env.DRY != 'true' && (steps.adopt.outputs.adopted == 'false' || vars.UPSTREAM_ADOPT == 'pr')
         run: |
           set -e
           branch="${{ steps.check.outputs.branch }}"
           title="${{ steps.check.outputs.title }}"
           git switch -c "$branch"
-          git commit -qam "$title"
+          git log -1 --format=%s | grep -qxF "$title" || git commit -qam "$title"
           git push -q origin "$branch"
           {
             echo "The daily upstream check found a new release and built it here: the three-way sync, generator, generator check and playbook check passed, then the tests and strict plugin validation."
@@ -121,7 +142,7 @@ jobs:
             cat apply.json
             echo '```'
             echo
-            echo "Merging this is a minor Shnitzel release, published by the release workflow. Read the lock diff and the port's release notes before merging."
+            echo "It could not go straight to main (main is protected or moved, or UPSTREAM_ADOPT is pr). Merging this is a minor Shnitzel release, published by the release workflow."
           } > body.md
           if ! gh api "repos/$GITHUB_REPOSITORY/pulls" -f title="$title" -f head="$branch" -f base=main -F body=@body.md --jq .html_url; then
             # A new repository does not let Actions open pull requests until that setting is turned on.
@@ -130,3 +151,19 @@ jobs:
           fi
           # Pull requests opened with this token do not start CI on their own; ask for it explicitly.
           gh api -X POST "repos/$GITHUB_REPOSITORY/actions/workflows/ci.yml/dispatches" -f ref="$branch"
+
+      - name: Say that adoption is blocked
+        if: failure() && env.DRY != 'true'
+        run: |
+          title="Upstream adoption blocked: ${{ steps.check.outputs.title || 'upstream check' }}"
+          open=$(gh api "repos/$GITHUB_REPOSITORY/issues?state=open&per_page=100" --jq "[.[] | select(.title == \"$title\")] | length")
+          if [ "$open" = 0 ]; then
+            {
+              echo "The scheduled upstream run could not adopt the new release, so the lock stays where it was."
+              echo
+              echo "Run: $GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID"
+              echo
+              echo "Usual causes: a conflict between original pstack and the port's translation (add a resolution in patches/upstream/resolutions.json, or wait for the port's next release), or a Shnitzel skill that names a pstack skill the new release removed. The run retries on each schedule and this issue stays the only one."
+            } > blocked.md
+            gh api "repos/$GITHUB_REPOSITORY/issues" -f title="$title" -F body=@blocked.md --jq .html_url
+          fi

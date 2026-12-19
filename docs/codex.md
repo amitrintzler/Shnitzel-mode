@@ -5,7 +5,7 @@ Codex gets Shnitzel in two layers. The plugin gives you the skills; the installe
 ## 1. The skills, from the marketplace
 
 ```bash
-codex plugin marketplace add amitrintzler/shnitzel-mode --ref shnitzel-mode--v1.22.0
+codex plugin marketplace add amitrintzler/shnitzel-mode --ref shnitzel-mode--v1.23.0
 codex plugin add shnitzel-mode@shnitzel-mode
 codex plugin list                  # shows shnitzel-mode and its version
 ```
@@ -19,7 +19,7 @@ The Codex plugin carries the skills only (`plugins/shnitzel-mode/.codex-plugin/p
 ```bash
 git clone https://github.com/amitrintzler/shnitzel-mode.git ~/src/shnitzel-mode
 cd ~/src/shnitzel-mode
-git checkout shnitzel-mode--v1.22.0
+git checkout shnitzel-mode--v1.23.0
 bin/upstream-check.sh --locked --apply     # builds the exact pstack engine in config/upstream-lock.json
 ./install.sh codex                         # dry run: shows every change
 ./install.sh --apply codex

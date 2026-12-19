@@ -1,3 +1,11 @@
+# 1.23.0
+
+Released automatically from the changes merged since 1.22.0:
+
+- feat(gemini): install as a Gemini CLI extension in one command (`0bf0651`)
+
+Shipping files changed: `bin/release.py`, `gemini-extension.json`, `skills`.
+
 # 1.22.0
 
 Released automatically from the changes merged since 1.21.0:

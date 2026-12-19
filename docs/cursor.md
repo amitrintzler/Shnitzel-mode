@@ -11,7 +11,7 @@ Install Cursor's own **pstack** plugin from the Cursor marketplace. That is orig
 ```bash
 git clone https://github.com/amitrintzler/shnitzel-mode.git ~/src/shnitzel-mode
 cd ~/src/shnitzel-mode
-git checkout shnitzel-mode--v1.22.0
+git checkout shnitzel-mode--v1.23.0
 ./install.sh cursor              # dry run
 ./install.sh --apply cursor
 bin/doctor.py

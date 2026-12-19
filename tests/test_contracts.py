@@ -650,6 +650,15 @@ class ManifestTests(unittest.TestCase):
             (home / 'state/routing.off').touch()
             self.assertEqual(routing.context(env, home), '')
 
+    def test_upstream_workflow_adopts_on_main_and_never_stalls_silently(self):
+        workflow = (ROOT / '.github/workflows/upstream.yml').read_text()
+        self.assertIn('git push -q origin HEAD:main', workflow)
+        self.assertIn('gh workflow run release.yml --ref main', workflow)  # token pushes start no workflows
+        self.assertIn("vars.UPSTREAM_ADOPT != 'pr'", workflow)           # an owner can ask for PRs instead
+        self.assertIn("steps.adopt.outputs.adopted == 'false'", workflow)  # protected main falls back to a PR
+        self.assertIn('if: failure() && env.DRY', workflow)               # a blocked run opens one issue
+        self.assertIn('Upstream adoption blocked', workflow)
+
     def test_cursor_manifest_and_marketplaces_resolve(self):
         plugin = ROOT / 'plugins/shnitzel-mode'
         manifest = json.loads((plugin / '.cursor-plugin/plugin.json').read_text())

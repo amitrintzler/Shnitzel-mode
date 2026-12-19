@@ -162,7 +162,7 @@ flowchart LR
 
 ## Session hook
 
-pstack's own SessionStart mandate is switched off in managed installs, so Shnitzel's standing instruction owns automatic routing. Shnitzel ships its own hook disabled (`hooks/hooks.json.disabled`): enabling it adds roughly 135 tokens on every start, resume, clear and compact. If both hooks run, the injected text says Shnitzel admission comes first. Shnitzel's hook is Claude Code only; the Cursor plugin ships no hook. OpenAI's plugin directory does not take plugins with lifecycle hooks ([publishing.md](publishing.md)), another reason it stays off. See [hooks/README.md](../plugins/shnitzel-mode/hooks/README.md).
+A Claude Code marketplace install brings pstack as a plugin dependency, listed in Shnitzel's own marketplace at the port release in `config/upstream-lock.json`, so the engine it runs is the one the lock tests, with no local build. Shnitzel's SessionStart routing hook (`scripts/routing.py`, about 135 tokens on start, resume, clear and compact) gives the standing instruction; it stays silent when a checkout install already wrote it into `~/.claude/CLAUDE.md`. If pstack's own hook runs too, the injected text says Shnitzel admission comes first; `/setup-shnitzel-mode` can turn pstack's off. Shnitzel's hooks are declared in the Claude Code manifest only; the Codex and Cursor manifests ship none, which also keeps the Codex manifest eligible for OpenAI's directory ([publishing.md](publishing.md)). See [hooks/README.md](../plugins/shnitzel-mode/hooks/README.md).
 
 ## Budgets
 

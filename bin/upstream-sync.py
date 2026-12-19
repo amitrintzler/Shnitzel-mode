@@ -44,6 +44,19 @@ def status():
     }
 
 
+MARKETPLACE = ROOT / '.claude-plugin/marketplace.json'
+
+
+def pin_marketplace(lock):
+    """Point the pstack plugin that the Claude Code marketplace installs with Shnitzel at the locked port release."""
+    data = json.loads(MARKETPLACE.read_text())
+    for plugin in data['plugins']:
+        if plugin['name'] == 'pstack':
+            plugin['source']['ref'] = lock['port']['tag']
+            plugin['source']['sha'] = lock['port']['sha']
+    MARKETPLACE.write_text(json.dumps(data, indent=2) + '\n')
+
+
 def apply(force=False):
     found = status()
     if not (found['update'] or force):
@@ -53,6 +66,7 @@ def apply(force=False):
                         '--state-dir', f'{temp}/engines', '--cache-dir', f'{temp}/cache'],
                        check=True, stdout=subprocess.DEVNULL)
     lock = json.loads(LOCK.read_text())
+    pin_marketplace(lock)
     found['recorded'] = {'port': lock['port']['tag'], 'original_version': lock['original_version']}
     README.write_text(ENGINE_LINE.sub(
         f"engine pinned to pstack-claude {lock['port']['tag']} on original pstack {lock['original_version']}",

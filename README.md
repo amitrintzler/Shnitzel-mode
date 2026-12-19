@@ -36,7 +36,7 @@ claude plugin marketplace add amitrintzler/shnitzel-mode
 claude plugin install shnitzel-mode@shnitzel-mode
 ```
 
-Then run `/setup-shnitzel-mode` once. A marketplace install copies only the plugin folder, so setup fetches the matching tagged release into `~/.agents/shnitzel/dist`, builds the locked engine and shows the installer's dry run before it changes `CLAUDE.md`. Nothing is written without your go-ahead. To update later, run `claude plugin update shnitzel-mode@shnitzel-mode`, or turn on auto-update for this marketplace in `/plugin`.
+That is all. The install brings pstack with it as a plugin dependency (Michael Denyer's Claude Code port, at the exact release Shnitzel is tested against), turns on Shnitzel's routing and cost recording through its hooks, and needs no build. Open a new session to use it. `/setup-shnitzel-mode` is optional: it sets your model roles and can turn pstack's own session hook off. To update later, run `claude plugin update shnitzel-mode@shnitzel-mode`, or turn on auto-update for this marketplace in `/plugin`. If you already have pstack from another marketplace, keep only one of the two enabled.
 
 ### On a Mac, from a checkout
 

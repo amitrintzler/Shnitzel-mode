@@ -106,7 +106,7 @@ To see every computer and cloud session in one place, `bin/shnitzel-central setu
 
 ## How it is built
 
-[Architecture](docs/architecture.md) explains the layers, what loads when, the engine lock, install and the hook in a few minutes. The engine is built from pristine, exact-revision upstream sources into `~/.agents/shnitzel/engines`; a failed candidate never replaces the working engine. [Upstream updates](docs/upstream-sync.md) covers how new pstack and port releases come in.
+[Architecture](docs/architecture.md) explains the layers, what loads when, the engine lock, install and the hook in a few minutes. To see the routing, open the [animated workflow](docs/visuals/shnitzel-animation.html) or the [actor step-through](docs/visuals/shnitzel-actors.html) in a browser; both simulate routing and do not monitor live agents. The `source/` folder next to them holds the same visuals as embeddable fragments. The engine is built from pristine, exact-revision upstream sources into `~/.agents/shnitzel/engines`; a failed candidate never replaces the working engine. [Upstream updates](docs/upstream-sync.md) covers how new pstack and port releases come in.
 
 ## Releases
 

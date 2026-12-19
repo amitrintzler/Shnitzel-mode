@@ -591,6 +591,54 @@ class ManifestTests(unittest.TestCase):
         self.assertEqual(len(set(versions.values())), 1, versions)
 
 
+    def test_marketplace_install_brings_the_locked_pstack(self):
+        """One-step Claude Code install: pstack comes as a dependency, pinned to the release the lock tests."""
+        lock = json.loads((ROOT / 'config/upstream-lock.json').read_text())
+        market = json.loads((ROOT / '.claude-plugin/marketplace.json').read_text())
+        pstack = next(p for p in market['plugins'] if p['name'] == 'pstack')
+        self.assertEqual(pstack['source']['source'], 'git-subdir')
+        self.assertEqual(pstack['source']['url'], f"https://github.com/{lock['port']['repository']}.git")
+        self.assertEqual(pstack['source']['path'], 'plugins/pstack')
+        self.assertEqual(pstack['source']['ref'], lock['port']['tag'])
+        self.assertEqual(pstack['source']['sha'], lock['port']['sha'])
+        manifest = json.loads((ROOT / 'plugins/shnitzel-mode/.claude-plugin/plugin.json').read_text())
+        self.assertIn('pstack', manifest['dependencies'])
+        self.assertNotIn('allowCrossMarketplaceDependenciesOn', market)
+        commands = [h['command'] for e in manifest['hooks']['SessionStart'] for h in e['hooks']]
+        self.assertTrue(any('scripts/routing.py' in c for c in commands))
+        # Codex and Cursor manifests carry no hooks (OpenAI's directory refuses lifecycle hooks).
+        for name in ('.codex-plugin', '.cursor-plugin'):
+            self.assertNotIn('hooks', json.loads((ROOT / 'plugins/shnitzel-mode' / name / 'plugin.json').read_text()))
+
+    def test_upstream_sync_repins_the_marketplace_pstack(self):
+        spec = importlib.util.spec_from_file_location('upstream_sync', ROOT / 'bin/upstream-sync.py')
+        sync = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(sync)
+        with tempfile.TemporaryDirectory() as temp:
+            copy = Path(temp) / 'marketplace.json'
+            copy.write_text((ROOT / '.claude-plugin/marketplace.json').read_text())
+            with patch.object(sync, 'MARKETPLACE', copy):
+                sync.pin_marketplace({'port': {'tag': 'v9.9.9', 'sha': 'a' * 40}})
+            pstack = next(p for p in json.loads(copy.read_text())['plugins'] if p['name'] == 'pstack')
+            self.assertEqual((pstack['source']['ref'], pstack['source']['sha']), ('v9.9.9', 'a' * 40))
+
+    def test_routing_hook_stays_silent_when_claude_md_has_the_block_or_it_is_off(self):
+        spec = importlib.util.spec_from_file_location('shnitzel_routing', ROOT / 'plugins/shnitzel-mode/scripts/routing.py')
+        routing = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(routing)
+        with tempfile.TemporaryDirectory() as temp:
+            home = Path(temp)
+            env = {'SHNITZEL_STATE': str(home / 'state')}
+            self.assertIn('Shnitzel admission comes first', routing.context(env, home))
+            self.assertEqual(routing.context(dict(env, SHNITZEL_ROUTING='off'), home), '')
+            (home / '.claude').mkdir()
+            (home / '.claude/CLAUDE.md').write_text('mine\n<!-- shnitzel-mode:begin -->\nx\n<!-- shnitzel-mode:end -->\n')
+            self.assertEqual(routing.context(env, home), '')
+            (home / '.claude/CLAUDE.md').write_text('mine\n')
+            (home / 'state').mkdir()
+            (home / 'state/routing.off').touch()
+            self.assertEqual(routing.context(env, home), '')
+
     def test_cursor_manifest_and_marketplaces_resolve(self):
         plugin = ROOT / 'plugins/shnitzel-mode'
         manifest = json.loads((plugin / '.cursor-plugin/plugin.json').read_text())

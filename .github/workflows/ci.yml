@@ -27,6 +27,19 @@ jobs:
           claude plugin validate --strict plugins/shnitzel-mode/
           claude plugin validate .
 
+      - name: Cursor's own plugin validator
+        run: |
+          # cursor/plugins' validate-plugins.mjs and schemas, pinned, run against this repository's
+          # .cursor-plugin/marketplace.json and the plugin it lists.
+          set -e
+          sha=37a77f767cd0a409a746e00bff005f6a9166d218
+          git init -q /tmp/cursor-plugins && cd /tmp/cursor-plugins
+          git fetch -q --depth 1 https://github.com/cursor/plugins.git "$sha" && git checkout -q FETCH_HEAD
+          mkdir -p /tmp/cval/plugins && cp -r scripts schemas /tmp/cval/
+          cd "$GITHUB_WORKSPACE" && cp -r .cursor-plugin /tmp/cval/ && cp -r plugins/shnitzel-mode /tmp/cval/plugins/
+          cd /tmp/cval && echo '{"type":"module"}' > package.json && npm install -q ajv@8 ajv-formats@3 > /dev/null
+          node scripts/validate-plugins.mjs
+
       - name: Behavior contracts
         run: python3 -m unittest discover -s tests -v
 

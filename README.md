@@ -67,7 +67,7 @@ That gives Codex the skills. For the admission block in `AGENTS.md` and the lock
 
 ### Cursor
 
-Install Cursor's own pstack plugin from the Cursor marketplace, then from a checkout run `./install.sh --apply cursor`, which links Shnitzel as a local Cursor plugin with an always-applied admission rule. A live Cursor session has not been tested yet. [Cursor guide](docs/cursor.md).
+Install **pstack** from Cursor's Marketplace (Customize), then in a Cursor chat run `/add-plugin https://github.com/amitrintzler/shnitzel-mode` and install **shnitzel-mode** from the imported marketplace. Nothing to build. Cursor plugins cannot depend on each other, so pstack stays a separate one-click install; team admins can import this repository as a team marketplace and make both Required. A live Cursor session has not been tested yet. [Cursor guide](docs/cursor.md).
 
 ### Gemini CLI
 

@@ -1,3 +1,12 @@
+# 1.24.0
+
+Released automatically from the changes merged since 1.23.0:
+
+- feat(cursor): install with one /add-plugin command, Cursor's validator in CI (#11) (`8bcd973`)
+- ci(upstream): adopt new pstack releases on main with no manual step (`263cce8`)
+
+Shipping files changed: `plugins/shnitzel-mode/.cursor-plugin/plugin.json`, `plugins/shnitzel-mode/skills/setup-shnitzel-mode/SKILL.md`.
+
 # 1.23.0
 
 Released automatically from the changes merged since 1.22.0:

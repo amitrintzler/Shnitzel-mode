@@ -1,6 +1,6 @@
 {
   "name": "shnitzel-mode",
-  "version": "1.23.0",
+  "version": "1.24.0",
   "description": "Effort-aware routing over pstack-style engineering workflows: Shnitzel's skills plus its short routing instruction.",
   "contextFileName": "plugins/shnitzel-mode/hooks/session-start-context.md"
 }

@@ -69,10 +69,17 @@ That gives Codex the skills. For the admission block in `AGENTS.md` and the lock
 
 Install Cursor's own pstack plugin from the Cursor marketplace, then from a checkout run `./install.sh --apply cursor`, which links Shnitzel as a local Cursor plugin with an always-applied admission rule. A live Cursor session has not been tested yet. [Cursor guide](docs/cursor.md).
 
-### Gemini CLI, Cowork, a local model
+### Gemini CLI
 
 ```bash
-./install.sh --apply gemini                                # Gemini CLI
+gemini extensions install https://github.com/amitrintzler/shnitzel-mode --ref shnitzel-mode--v1.22.0
+```
+
+The extension brings Shnitzel's skills and its short routing instruction as a context file. pstack has no Gemini CLI build, so standard and deep work run on Shnitzel's own playbooks, and Gemini CLI has no usage hook, so cost is not recorded. Update with `gemini extensions update shnitzel-mode`. A checkout install (`./install.sh --apply gemini`) also links the locked pstack engine's skills and writes the instruction into `~/.gemini/GEMINI.md`. On Windows, git must check out symbolic links (`core.symlinks=true`), because the extension's `skills` folder is a link to `plugins/shnitzel-mode/skills`.
+
+### Cowork, a local model
+
+```bash
 bin/cowork-package.py                                      # a self-contained Cowork folder
 ./install.sh --apply local --local-root /path/to/project   # a local model with an AGENTS.md
 ```

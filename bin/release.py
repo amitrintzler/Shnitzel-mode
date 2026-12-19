@@ -30,7 +30,7 @@ SEMVER = re.compile(r'^\d+\.\d+\.\d+$')
 V = r'\d+\.\d+\.\d+'
 
 MANIFESTS = [PLUGIN / '.claude-plugin/plugin.json', PLUGIN / '.codex-plugin/plugin.json',
-             PLUGIN / '.cursor-plugin/plugin.json']
+             PLUGIN / '.cursor-plugin/plugin.json', ROOT / 'gemini-extension.json']
 MARKETPLACES = [ROOT / '.claude-plugin/marketplace.json', ROOT / '.agents/plugins/marketplace.json']
 # Each pattern has one group, the version. Every pattern must match at least once.
 TEXT = {

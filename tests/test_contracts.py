@@ -582,7 +582,7 @@ class ManifestTests(unittest.TestCase):
         plugin = ROOT / 'plugins/shnitzel-mode'
         versions = {str(path): json.loads(path.read_text())['version']
                     for path in [plugin / '.claude-plugin/plugin.json', plugin / '.codex-plugin/plugin.json',
-                                 plugin / '.cursor-plugin/plugin.json']}
+                                 plugin / '.cursor-plugin/plugin.json', ROOT / 'gemini-extension.json']}
         for catalog in [ROOT]:
             for path in [catalog / '.claude-plugin/marketplace.json', catalog / '.agents/plugins/marketplace.json']:
                 if path.exists():
@@ -590,6 +590,17 @@ class ManifestTests(unittest.TestCase):
                     versions[str(path)] = entry['version']
         self.assertEqual(len(set(versions.values())), 1, versions)
 
+
+    def test_gemini_extension_finds_the_skills_and_the_routing_text(self):
+        """`gemini extensions install <repo>` reads gemini-extension.json and skills/ at the repository root."""
+        manifest = json.loads((ROOT / 'gemini-extension.json').read_text())
+        self.assertEqual(manifest['name'], 'shnitzel-mode')
+        self.assertLessEqual(set(manifest), {'name', 'version', 'description', 'contextFileName'})
+        self.assertTrue((ROOT / manifest['contextFileName']).is_file())
+        skills = ROOT / 'skills'
+        self.assertTrue(skills.is_symlink())
+        self.assertEqual(skills.resolve(), (ROOT / 'plugins/shnitzel-mode/skills').resolve())
+        self.assertTrue((skills / 'shnitzel-mode/SKILL.md').is_file())
 
     def test_marketplace_install_brings_the_locked_pstack(self):
         """One-step Claude Code install: pstack comes as a dependency, pinned to the release the lock tests."""

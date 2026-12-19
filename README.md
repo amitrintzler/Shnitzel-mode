@@ -5,7 +5,7 @@
 
 Shnitzel is an effort-aware layer for coding agents that sits on top of [pstack](https://github.com/cursor/plugins) and its poteto-mode. It decides how much process a request deserves before any of it runs. A question gets a direct answer. A small, reversible edit gets one agent and a targeted check. Only architecture, production risk or real uncertainty gets the full pstack workflow. Every turn's tokens and time are recorded on your machine, so you can see what each feature costs.
 
-Current release: **1.21.0**, with its engine pinned to pstack-claude v0.9.185 on original pstack 0.15.51. Release notes are in the [CHANGELOG](CHANGELOG.md) and on the [Releases page](https://github.com/amitrintzler/shnitzel-mode/releases).
+Current release: **1.22.0**, with its engine pinned to pstack-claude v0.9.185 on original pstack 0.15.51. Release notes are in the [CHANGELOG](CHANGELOG.md) and on the [Releases page](https://github.com/amitrintzler/shnitzel-mode/releases).
 
 ## Credits
 
@@ -36,14 +36,14 @@ claude plugin marketplace add amitrintzler/shnitzel-mode
 claude plugin install shnitzel-mode@shnitzel-mode
 ```
 
-Then run `/setup-shnitzel-mode` once. A marketplace install copies only the plugin folder, so setup fetches the matching tagged release into `~/.agents/shnitzel/dist`, builds the locked engine and shows the installer's dry run before it changes `CLAUDE.md`. Nothing is written without your go-ahead. To update later, run `claude plugin update shnitzel-mode@shnitzel-mode`, or turn on auto-update for this marketplace in `/plugin`.
+That is all. The install brings pstack with it as a plugin dependency (Michael Denyer's Claude Code port, at the exact release Shnitzel is tested against), turns on Shnitzel's routing and cost recording through its hooks, and needs no build. Open a new session to use it. `/setup-shnitzel-mode` is optional: it sets your model roles and can turn pstack's own session hook off. To update later, run `claude plugin update shnitzel-mode@shnitzel-mode`, or turn on auto-update for this marketplace in `/plugin`. If you already have pstack from another marketplace, keep only one of the two enabled.
 
 ### On a Mac, from a checkout
 
 ```bash
 git clone https://github.com/amitrintzler/shnitzel-mode.git ~/src/shnitzel-mode
 cd ~/src/shnitzel-mode
-git checkout shnitzel-mode--v1.21.0           # a tested release, not main
+git checkout shnitzel-mode--v1.22.0           # a tested release, not main
 bin/upstream-check.sh --locked --apply        # the exact engine in config/upstream-lock.json
 ./install.sh                                  # dry run: shows every change
 ./install.sh --apply claude
@@ -59,7 +59,7 @@ Cloud sessions start on a fresh machine and read nothing from your `~/.claude`, 
 ### Codex
 
 ```bash
-codex plugin marketplace add amitrintzler/shnitzel-mode --ref shnitzel-mode--v1.21.0
+codex plugin marketplace add amitrintzler/shnitzel-mode --ref shnitzel-mode--v1.22.0
 codex plugin add shnitzel-mode@shnitzel-mode
 ```
 
@@ -72,7 +72,7 @@ Install Cursor's own pstack plugin from the Cursor marketplace, then from a chec
 ### Gemini CLI
 
 ```bash
-gemini extensions install https://github.com/amitrintzler/shnitzel-mode --ref shnitzel-mode--v1.21.0
+gemini extensions install https://github.com/amitrintzler/shnitzel-mode --ref shnitzel-mode--v1.22.0
 ```
 
 The extension brings Shnitzel's skills and its short routing instruction as a context file. pstack has no Gemini CLI build, so standard and deep work run on Shnitzel's own playbooks, and Gemini CLI has no usage hook, so cost is not recorded. Update with `gemini extensions update shnitzel-mode`. A checkout install (`./install.sh --apply gemini`) also links the locked pstack engine's skills and writes the instruction into `~/.gemini/GEMINI.md`. On Windows, git must check out symbolic links (`core.symlinks=true`), because the extension's `skills` folder is a link to `plugins/shnitzel-mode/skills`.

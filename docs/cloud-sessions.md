@@ -14,8 +14,8 @@ At claude.ai/code, open the environment menu, edit each cloud environment you us
 # Central data (docs/central-data.md): needs a network secret for this host; delete the line to keep data on the VM.
 export SHNITZEL_CENTRAL_URL=https://cloud.langfuse.com
 # Or, or as well, a git repository you own: export SHNITZEL_CENTRAL_GIT=https://github.com/<you>/shnitzel-data.git
-ref=shnitzel-mode--v1.21.0
-dist="$HOME/.agents/shnitzel/dist/1.21.0"
+ref=shnitzel-mode--v1.22.0
+dist="$HOME/.agents/shnitzel/dist/1.22.0"
 if [ ! -f "$dist/install.sh" ]; then
   rm -rf "$dist"
   git clone -q --depth 1 --branch "$ref" https://github.com/amitrintzler/shnitzel-mode.git "$dist" || exit 0
@@ -34,7 +34,7 @@ To move to a new release, change the two version strings and start a new session
 Ask Claude to run:
 
 ```bash
-~/.agents/shnitzel/dist/1.21.0/bin/cloud-setup.sh --check
+~/.agents/shnitzel/dist/1.22.0/bin/cloud-setup.sh --check
 ```
 
 It prints the active engine and whether the usage hook is on. `bin/shnitzel-cost` and `bin/shnitzel-trace turns` from the same folder show the turns of that session. The ledger lives on the cloud VM and disappears with it. To keep every session's turns in one place with your Mac's, set up [central data](central-data.md): a network secret on the environment and the `SHNITZEL_CENTRAL_URL` line above.

@@ -1,3 +1,12 @@
+# 1.22.0
+
+Released automatically from the changes merged since 1.21.0:
+
+- feat(claude-code): one-step install, pstack comes as a plugin dependency (`2dfe403`)
+- docs: move the routing animation and actor step-through here from my-stack (`37285d7`)
+
+Shipping files changed: `.claude-plugin/marketplace.json`, `bin/upstream-sync.py`, `plugins/shnitzel-mode/.claude-plugin/plugin.json`, `plugins/shnitzel-mode/hooks/README.md`, `plugins/shnitzel-mode/hooks/hooks.json.disabled`, `plugins/shnitzel-mode/scripts/routing.py`, `plugins/shnitzel-mode/skills/setup-shnitzel-mode/SKILL.md`, `plugins/shnitzel-mode/skills/shnitzel-mode/SKILL.md`.
+
 # 1.21.0
 
 Released automatically from the changes merged since 1.20.0:

@@ -1,3 +1,13 @@
+# 1.26.0
+
+Released automatically from the changes merged since 1.25.0:
+
+- feat(engine): pstack-claude v1.0.1 on original pstack 0.15.51 (`da9e734`)
+
+Engine: pstack-claude v1.0.1 on original pstack 0.15.51.
+
+Shipping files changed: `.claude-plugin/marketplace.json`, `config/upstream-lock.json`.
+
 # 1.25.0
 
 Released automatically from the changes merged since 1.24.0:

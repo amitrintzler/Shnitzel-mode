@@ -1,3 +1,11 @@
+# 1.26.1
+
+Released automatically from the changes merged since 1.26.0:
+
+- fix(upstream): find loadModels in port v1.0.2 and fail the build step on error (#13) (`a9e0ed8`)
+
+Shipping files changed: `lib/sync-upstream.mjs`.
+
 # 1.26.0
 
 Released automatically from the changes merged since 1.25.0:

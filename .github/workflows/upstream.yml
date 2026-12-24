@@ -13,7 +13,7 @@ name: upstream
 on:
   push:
     branches-ignore: [main]
-    paths: ['.github/workflows/upstream.yml', 'bin/upstream-sync.py', 'lib/upstream.py']
+    paths: ['.github/workflows/upstream.yml', 'bin/upstream-sync.py', 'lib/upstream.py', 'lib/sync-upstream.mjs']
   schedule:
     - cron: '13 8 * * 0-4'   # Sunday to Thursday, 10:13 Jerusalem in winter
   workflow_dispatch:
@@ -59,7 +59,7 @@ jobs:
       - name: Anything new upstream?
         id: check
         run: |
-          set -e
+          set -eo pipefail
           python3 bin/upstream-sync.py check | tee check.json
           if [ "$FORCE" = true ]; then
             python3 -c "import json;d=json.load(open('check.json'));d['update']=True;json.dump(d,open('check.json','w'))"
@@ -90,7 +90,9 @@ jobs:
 
       - name: Build, validate and record the new engine
         if: steps.check.outputs.update == 'true' && steps.open.outputs.skip != 'true'
-        run: python3 bin/upstream-sync.py apply $([ "$FORCE" = true ] && echo --force) | tee apply.json
+        run: |
+          set -o pipefail  # without it tee hides a failed build and only the later checks go red
+          python3 bin/upstream-sync.py apply $([ "$FORCE" = true ] && echo --force) | tee apply.json
 
       - name: Checks
         if: steps.check.outputs.update == 'true' && steps.open.outputs.skip != 'true'

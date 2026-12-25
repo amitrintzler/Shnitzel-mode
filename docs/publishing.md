@@ -60,7 +60,7 @@ The tag matters beyond the GitHub Release: `scripts/bootstrap.sh` fetches the di
 
 ## From an upstream update to a release
 
-1. The daily upstream workflow does steps 2 and 3 on its own and commits the new lock straight to main, which releases it; it opens a PR only when main refuses the push or `UPSTREAM_ADOPT` is `pr`. See [upstream updates](upstream-sync.md#the-daily-workflow). By hand: `bin/upstream-check.sh --check` compares the latest pstack and port releases with `config/upstream-lock.json`.
+1. The upstream workflow (four times a day, and on a merged pipeline fix) does steps 2 and 3 on its own and commits the new lock straight to main, which releases it; it opens a PR only when main refuses the push or `UPSTREAM_ADOPT` is `pr`. See [upstream updates](upstream-sync.md#the-upstream-workflow). By hand: `bin/upstream-check.sh --check` compares the latest pstack and port releases with `config/upstream-lock.json`.
 2. To take an update, run `bin/upstream-check.sh --build` (and `--apply` to activate it locally). It builds a separate candidate from pristine sources and refuses to activate on a conflict, an undeclared fork, a denylist violation, a broken link or a generator error. [Upstream updates](upstream-sync.md) has the details.
 3. Commit the new lock in a PR. Merging it is a minor release on its own, with the new engine pin in the generated notes. For the fuller entry earlier releases had (the upstream changes that arrive, overlap with Shnitzel's own skills, token impact), run `bin/release.py bump X.Y.Z` in the PR and write the section by hand.
 

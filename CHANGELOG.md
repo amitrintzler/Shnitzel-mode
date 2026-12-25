@@ -1,3 +1,14 @@
+# 1.27.0
+
+Released automatically from the changes merged since 1.26.1:
+
+- feat(engine): pstack-claude v1.0.2 on original pstack 0.15.51 (`b7419fb`)
+- ci(upstream): adopt four times a day, every day, and right after a merged pipeline fix (#14) (`b672130`)
+
+Engine: pstack-claude v1.0.2 on original pstack 0.15.51.
+
+Shipping files changed: `.claude-plugin/marketplace.json`, `config/upstream-lock.json`.
+
 # 1.26.1
 
 Released automatically from the changes merged since 1.26.0:

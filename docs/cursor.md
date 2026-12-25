@@ -23,7 +23,7 @@ Cursor imports this repository as a marketplace (it reads `.cursor-plugin/market
 ```bash
 git clone https://github.com/amitrintzler/shnitzel-mode.git ~/src/shnitzel-mode
 cd ~/src/shnitzel-mode
-git checkout shnitzel-mode--v1.26.1
+git checkout shnitzel-mode--v1.27.0
 ./install.sh --apply cursor      # links plugins/shnitzel-mode to ~/.cursor/plugins/local/shnitzel-mode
 ```
 

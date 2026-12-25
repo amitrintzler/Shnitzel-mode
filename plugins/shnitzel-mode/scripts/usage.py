@@ -293,6 +293,62 @@ def load(base, since=None, session=None):
     return list(rows.values())
 
 
+EDIT_TOOLS = {'Edit', 'Write', 'MultiEdit', 'NotebookEdit'}
+READ_TOOLS = {'Read', 'Grep', 'Glob', 'LS'}
+WEB_TOOLS = {'WebSearch', 'WebFetch'}
+AGENT_TOOLS = {'Agent', 'Task'}
+
+
+def activity_of(tools):
+    """What a turn with no skill was doing, from the names of the tools it ran (never their input)."""
+    if not tools:
+        return 'chat'
+    servers = {}
+    for name, count in tools.items():
+        parts = name.split('__')
+        if name.startswith('mcp__') and len(parts) >= 3 and parts[1]:
+            servers[parts[1]] = servers.get(parts[1], 0) + count
+    if servers:
+        return 'connector ' + max(sorted(servers), key=servers.get)[:60]
+    names = set(tools)
+    for label_, kinds in (('code change', EDIT_TOOLS), ('shell', {'Bash'}), ('web', WEB_TOOLS),
+                          ('reading', READ_TOOLS), ('subagents', AGENT_TOOLS)):
+        if names & kinds:
+            return label_
+    return 'other tools'
+
+
+def load_activity(base):
+    """(session, turn) -> activity, from the tool spans the hook records next to the ledger."""
+    turns = {}
+    for trace in sorted(base.glob('trace-*.jsonl')):
+        with trace.open() as stream:
+            for line in stream:
+                try:
+                    span = json.loads(line)
+                except ValueError:
+                    continue
+                if not isinstance(span, dict) or span.get('kind') != 'tool' or not span.get('tool'):
+                    continue
+                tools = turns.setdefault((span.get('session_id'), span.get('turn_id')), {})
+                tools[span['tool']] = tools.get(span['tool'], 0) + 1
+    return {key: activity_of(tools) for key, tools in turns.items()}
+
+
+def attribute(rows, activity):
+    """Report-time view: every call gets an activity, and a call with no skill is named by it.
+
+    The ledger is never rewritten, so this applies to past records as well as new ones."""
+    out = []
+    for row in rows:
+        doing = activity.get((row.get('session_id'), row.get('turn_id')), 'chat')
+        feature = row.get('feature') or 'unattributed'
+        if feature == 'unattributed':
+            feature = 'no skill: ' + doing
+        out.append({**row, 'activity': doing, 'feature': feature})
+    return out
+
+
 def model_key(model):
     key = str(model or '').lower().split('/')[-1]
     key = re.sub(r'^(?:[a-z]{2,4}\.)?anthropic\.', '', key)
@@ -377,7 +433,8 @@ def table_text(title, groups):
 def report(args):
     table = json.loads(PRICING.read_text())
     since = None if args.days == 0 else (datetime.now(timezone.utc) - timedelta(days=args.days)).isoformat()
-    rows = load(state_dir(), since, args.session)
+    base = state_dir()
+    rows = attribute(load(base, since, args.session), load_activity(base))
     groups = {key: group(rows, key, table) for key in args.by}
     if args.json:
         print(json.dumps({'measured_events': len(rows), 'since': since, 'pricing_as_of': table['as_of'],
@@ -391,12 +448,15 @@ def report(args):
     print(f'Shnitzel usage, {period}: {len(rows)} measured model calls from Claude Code.')
     print(f"Tokens are measured. USD is an API-price estimate from model-pricing.json (prices as of {table['as_of']}), "
           'not a bill; on a subscription plan you are not charged per token.')
-    titles = {'feature': 'feature', 'tier': 'effort tier', 'model': 'model', 'playbook': 'playbook',
+    titles = {'feature': 'feature', 'activity': 'activity', 'tier': 'effort tier', 'model': 'model', 'playbook': 'playbook',
               'subagent': 'agent', 'session_id': 'session'}
     for key in args.by:
         print('\n' + table_text(titles.get(key, key), groups[key]))
     if any(g['unpriced_calls'] for groups_ in groups.values() for g in groups_.values()):
         print('\n* includes calls on a model with no price in model-pricing.json; their tokens count, their USD does not.')
+    if 'feature' in args.by and any(name.startswith('no skill: ') for name in groups['feature']):
+        print("'no skill: ...' rows: turns that loaded no Shnitzel or pstack skill, named by the tools they ran "
+              '(connector = an MCP server, chat = no tools).')
     if 'tier' in args.by:
         print("'not stated' tier: the turn named no tier (Direct and Focused work usually never opens the router).")
     return 0
@@ -410,13 +470,13 @@ def main(argv=None):
     rep.add_argument('--days', type=int, default=30, help='0 for all time (default 30)')
     rep.add_argument('--session')
     rep.add_argument('--by', default='feature,tier', type=lambda s: [p for p in s.split(',') if p],
-                     help='comma list of feature, tier, model, playbook, subagent, session_id, where (central reports)')
+                     help='comma list of feature, activity, tier, model, playbook, subagent, session_id, where (central reports)')
     rep.add_argument('--json', action='store_true')
     args = parser.parse_args(argv)
     if args.action == 'hook':
         hook()
         return 0
-    bad = set(args.by) - {'feature', 'tier', 'model', 'playbook', 'subagent', 'session_id', 'where'}
+    bad = set(args.by) - {'feature', 'activity', 'tier', 'model', 'playbook', 'subagent', 'session_id', 'where'}
     if bad:
         parser.error('unknown --by: ' + ', '.join(sorted(bad)))
     return report(args)

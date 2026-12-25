@@ -989,6 +989,38 @@ class UsageHookTests(unittest.TestCase):
         self.assertIn('*', text)
 
 
+    def test_report_names_calls_with_no_skill_by_what_they_did(self):
+        prompt = lambda text, at: line(type='user', uuid=at, timestamp=f'2026-11-17T10:0{at}:00Z',
+                                       message={'role': 'user', 'content': text})
+        self.transcript.write_text(
+            prompt('run the tests', 1) + turn('a1', 3, tools=[('Bash', {'command': 'make test'})]) + tool_result('a1')
+            + turn('a2', 2) + prompt('open the ticket', 2) + turn('b1', 4, tools=[('mcp__Atlassian__getJiraIssue', {})])
+            + tool_result('b1') + prompt('thanks', 3) + turn('c1', 1, model='claude-sonnet-5-6'))
+        self.run_hook()
+        ledger = [json.loads(x) for f in (self.root / 'state/usage').glob('ledger-*.jsonl') for x in f.read_text().splitlines()]
+        self.assertEqual({r['feature'] for r in ledger}, {'unattributed'})  # the ledger itself stays as recorded
+        result = subprocess.run([sys.executable, str(ROOT / 'bin/shnitzel-cost'), '--json', '--days', '0', '--by', 'feature,activity,model'],
+                                capture_output=True, text=True, env={**os.environ}, check=True)
+        groups = json.loads(result.stdout)['groups']
+        self.assertEqual(groups['feature']['no skill: shell']['calls'], 2)  # the whole turn, its closing call included
+        self.assertEqual(groups['feature']['no skill: connector Atlassian']['calls'], 1)
+        self.assertEqual(groups['activity']['chat']['calls'], 1)
+        self.assertEqual(groups['model']['claude-sonnet-5-6']['unpriced_calls'], 0)
+        self.assertEqual(usage.activity_of({'Bash': 2, 'Edit': 1}), 'code change')
+        self.assertEqual(usage.activity_of({'Read': 1, 'mcp__github__get_pr': 1}), 'connector github')
+
+    def test_pricing_has_every_current_model_at_list_price(self):
+        table = json.loads(usage.PRICING.read_text())
+        one = {'uncached_input_tokens': 1_000_000, 'cache_read_tokens': 1_000_000, 'cache_write_5m_tokens': 0,
+               'cache_write_1h_tokens': 0, 'output_tokens': 1_000_000, 'input_tokens': 2_000_000}
+        # input + cache read + output per million, from the pricing page on 2026-12-25
+        for model, expected in {'claude-sonnet-5-6': 2 + 0.1 + 10, 'claude-opus-5-6': 4 + 0.2 + 20,
+                                'claude-fable-5-1': 10 + 0.25 + 50, 'claude-fable-5-2': 8 + 0.2 + 40,
+                                'claude-haiku-5-5': 0.5 + 0.05 + 2.5,  # over 100k prompt tokens
+                                'claude-haiku-4-5-20251001': 1 + 0.1 + 5}.items():
+            self.assertAlmostEqual(usage.price({**one, 'model': model}, table), expected, msg=model)
+
+
 class UsageInstallTests(unittest.TestCase):
     def setUp(self):
         self.temp = tempfile.TemporaryDirectory()

@@ -21,8 +21,8 @@
         "source": "git-subdir",
         "url": "https://github.com/michael-denyer/pstack-claude.git",
         "path": "plugins/pstack",
-        "ref": "v1.0.1",
-        "sha": "fb2adaf520ca8d6094dc15c3c3e30d0478d51687"
+        "ref": "v1.0.2",
+        "sha": "8c884415949b760d67671f030ee275be78cf7dbd"
       },
       "description": "pstack, Lauren Tan's agent workflows, in Michael Denyer's Claude Code port, at the exact release Shnitzel is tested against. Installed with Shnitzel as its engine.",
       "author": {

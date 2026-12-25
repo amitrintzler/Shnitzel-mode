@@ -5,7 +5,7 @@
 
 Shnitzel is an effort-aware layer for coding agents that sits on top of [pstack](https://github.com/cursor/plugins) and its poteto-mode. It decides how much process a request deserves before any of it runs. A question gets a direct answer. A small, reversible edit gets one agent and a targeted check. Only architecture, production risk or real uncertainty gets the full pstack workflow. Every turn's tokens and time are recorded on your machine, so you can see what each feature costs.
 
-Current release: **1.26.1**, with its engine pinned to pstack-claude v1.0.1 on original pstack 0.15.51 Release notes are in the [CHANGELOG](CHANGELOG.md) and on the [Releases page](https://github.com/amitrintzler/shnitzel-mode/releases).
+Current release: **1.26.1**, with its engine pinned to pstack-claude v1.0.2 on original pstack 0.15.51 Release notes are in the [CHANGELOG](CHANGELOG.md) and on the [Releases page](https://github.com/amitrintzler/shnitzel-mode/releases).
 
 ## Credits
 

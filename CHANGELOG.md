@@ -1,3 +1,11 @@
+# 1.28.0
+
+Released automatically from the changes merged since 1.27.0:
+
+- feat(cost): name calls with no skill by what they did, price Sonnet 5.6 and Opus 5.6 (#16) (`77e7f47`)
+
+Shipping files changed: `plugins/shnitzel-mode/config/model-pricing.json`, `plugins/shnitzel-mode/scripts/usage.py`.
+
 # 1.27.0
 
 Released automatically from the changes merged since 1.26.1:

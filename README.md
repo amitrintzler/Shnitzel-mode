@@ -101,11 +101,14 @@ In Claude Code, the plugin's Stop and SubagentStop hook reads the token counts C
 
 ```bash
 bin/shnitzel-cost                      # last 30 days, per feature and per effort tier
+bin/shnitzel-cost --by activity        # what the work did: shell, code change, a connector, web, chat
 bin/shnitzel-trace turns               # recent turns: time, tokens, tool calls, how each ended
 bin/shnitzel-trace rate good           # or redo / bad, to label a turn for later learning
 bin/shnitzel-trace learn --by tier     # medians per tier, error rate and your ratings
 bin/shnitzel-trace otel on             # opt in to Claude Code's own OpenTelemetry, to a local sink
 ```
+
+A call made while no skill was loaded shows as `no skill: <activity>`, named by the tools its turn ran (only their names, from the hook's own records), so the report needs no update to the stored data and covers past records too.
 
 Inside Claude Code, `/shnitzel-mode:shnitzel-cost` and `/shnitzel-mode:shnitzel-trace` do the same. Tokens are measured; USD is an estimate from the dated list prices in [model-pricing.json](plugins/shnitzel-mode/config/model-pricing.json) and is not a bill on a subscription. Turn recording off with `touch ~/.agents/shnitzel/usage.off`. Codex, Gemini, Cowork and Cursor hooks do not hand over token usage, so `bin/budget.py record` is the manual path there.
 

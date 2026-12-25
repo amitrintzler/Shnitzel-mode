@@ -1,21 +1,24 @@
 name: upstream
 
-# Daily: when the pstack-claude port has a new release or original pstack a new version, build and
+# Four times a day, every day, and right after a merge to main that changes this pipeline: when the pstack-claude port has a new release or original pstack a new version, build and
 # validate the new engine, record config/upstream-lock.json, and adopt it with no manual step: the
 # commit goes straight to main and the release workflow publishes it as a minor release.
 # Original pstack changes do not wait for the port: the three-way sync merges them over the port's
 # latest release, and only a real conflict stops the run.
 # Adoption falls back to a pull request when main is protected or has moved, or when the repository
-# variable UPSTREAM_ADOPT is set to `pr`. A scheduled or manual run that fails opens one issue saying so.
+# variable UPSTREAM_ADOPT is set to `pr`. A run that fails opens one issue saying so, later failures add none,
+# and the next adoption closes it.
+# No loop: the adoption and release commits are pushed with GITHUB_TOKEN, which starts no workflow, and they
+# touch none of the paths below. Runs on main queue behind each other, so a release is never adopted twice.
 # A push to any other branch that changes this pipeline runs it as a dry run: it builds the newest
 # upstream and runs every check, but pushes nothing and opens no PR.
 
 on:
   push:
-    branches-ignore: [main]
+    branches: ['**']   # branches only: a tag push never starts this
     paths: ['.github/workflows/upstream.yml', 'bin/upstream-sync.py', 'lib/upstream.py', 'lib/sync-upstream.mjs']
   schedule:
-    - cron: '13 8 * * 0-4'   # Sunday to Thursday, 10:13 Jerusalem in winter
+    - cron: '13 2,8,14,20 * * *'   # every day at 04:13, 10:13, 16:13 and 22:13 Jerusalem in winter (an hour later in summer)
   workflow_dispatch:
     inputs:
       dry_run:
@@ -34,21 +37,23 @@ permissions:
   actions: write
 
 concurrency:
-  group: upstream
+  # Real runs share one queue; a branch dry run gets its own, so it never displaces a waiting real run.
+  group: upstream-${{ (inputs.dry_run || (github.event_name == 'push' && github.ref != 'refs/heads/main')) && github.ref || 'main' }}
   cancel-in-progress: false
 
 jobs:
   sync:
     runs-on: ubuntu-latest
     env:
-      DRY: ${{ inputs.dry_run || github.event_name == 'push' }}
-      FORCE: ${{ inputs.force || github.event_name == 'push' }}
+      # A push to main (a merged pipeline fix) is a real run; a push to any other branch is a dry run.
+      DRY: ${{ inputs.dry_run || (github.event_name == 'push' && github.ref != 'refs/heads/main') }}
+      FORCE: ${{ inputs.force || (github.event_name == 'push' && github.ref != 'refs/heads/main') }}
       GITHUB_TOKEN: ${{ github.token }}
       GH_TOKEN: ${{ github.token }}
     steps:
       - uses: actions/checkout@v4
         with:
-          ref: ${{ (inputs.dry_run || github.event_name == 'push') && github.ref || 'main' }}
+          ref: ${{ (inputs.dry_run || (github.event_name == 'push' && github.ref != 'refs/heads/main')) && github.ref || 'main' }}
           fetch-depth: 0
 
       - name: Git identity
@@ -117,7 +122,14 @@ jobs:
         run: |
           set -e
           git commit -qam "${{ steps.check.outputs.title }}"
-          if git push -q origin HEAD:main; then
+          pushed=false
+          for attempt in 1 2 3; do
+            if git push -q origin HEAD:main; then pushed=true; break; fi
+            # main moved (usually the release commit of the merge that started this run): replay on top of it.
+            git fetch -q origin main
+            git rebase -q origin/main || { git rebase --abort; break; }
+          done
+          if [ "$pushed" = true ]; then
             echo "adopted=true" >> "$GITHUB_OUTPUT"
             # Pushes made with this token do not start other workflows; start the release and CI explicitly.
             gh workflow run release.yml --ref main
@@ -154,18 +166,27 @@ jobs:
           # Pull requests opened with this token do not start CI on their own; ask for it explicitly.
           gh api -X POST "repos/$GITHUB_REPOSITORY/actions/workflows/ci.yml/dispatches" -f ref="$branch"
 
+      - name: Close the blocked-adoption issue
+        if: steps.adopt.outputs.adopted == 'true'
+        run: |
+          for n in $(gh api "repos/$GITHUB_REPOSITORY/issues?state=open&per_page=100" --jq '.[] | select(.title | startswith("Upstream adoption blocked:")) | .number'); do
+            gh api "repos/$GITHUB_REPOSITORY/issues/$n/comments" -f body="Adopted on main: ${{ steps.check.outputs.title }}. Run: $GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID" > /dev/null
+            gh api -X PATCH "repos/$GITHUB_REPOSITORY/issues/$n" -f state=closed -f state_reason=completed > /dev/null
+          done
+
       - name: Say that adoption is blocked
         if: failure() && env.DRY != 'true'
         run: |
           title="Upstream adoption blocked: ${{ steps.check.outputs.title || 'upstream check' }}"
-          open=$(gh api "repos/$GITHUB_REPOSITORY/issues?state=open&per_page=100" --jq "[.[] | select(.title == \"$title\")] | length")
+          # One issue per failure streak: any open blocked-adoption issue counts, so runs four times a day add none.
+          open=$(gh api "repos/$GITHUB_REPOSITORY/issues?state=open&per_page=100" --jq '[.[] | select(.title | startswith("Upstream adoption blocked:"))] | length')
           if [ "$open" = 0 ]; then
             {
-              echo "The scheduled upstream run could not adopt the new release, so the lock stays where it was."
+              echo "The upstream run could not adopt the new release, so the lock stays where it was."
               echo
               echo "Run: $GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID"
               echo
-              echo "Usual causes: a conflict between original pstack and the port's translation (add a resolution in patches/upstream/resolutions.json, or wait for the port's next release), or a Shnitzel skill that names a pstack skill the new release removed. The run retries on each schedule and this issue stays the only one."
+              echo "Usual causes: a conflict between original pstack and the port's translation (add a resolution in patches/upstream/resolutions.json, or wait for the port's next release), or a Shnitzel skill that names a pstack skill the new release removed. The run retries four times a day and after any merge that changes the pipeline; this issue stays the only one and closes when a release is adopted."
             } > blocked.md
             gh api "repos/$GITHUB_REPOSITORY/issues" -f title="$title" -F body=@blocked.md --jq .html_url
           fi

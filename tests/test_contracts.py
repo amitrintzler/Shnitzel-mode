@@ -659,6 +659,18 @@ class ManifestTests(unittest.TestCase):
         self.assertIn('if: failure() && env.DRY', workflow)               # a blocked run opens one issue
         self.assertIn('Upstream adoption blocked', workflow)
 
+    def test_upstream_workflow_runs_often_and_after_a_pipeline_fix_without_looping(self):
+        workflow = (ROOT / '.github/workflows/upstream.yml').read_text()
+        self.assertIn("cron: '13 2,8,14,20 * * *'", workflow)               # four times a day, every day
+        self.assertNotIn('branches-ignore: [main]', workflow)                # a merged fix on main runs for real
+        self.assertIn("github.event_name == 'push' && github.ref != 'refs/heads/main'", workflow)
+        paths = workflow.split('paths:')[1].split('\n')[0]
+        self.assertNotIn('upstream-lock', paths)                             # the adoption commit cannot retrigger
+        self.assertIn('cancel-in-progress: false', workflow)                 # runs on main queue, never overlap
+        self.assertIn('git rebase -q origin/main', workflow)                 # a release commit on main does not stall adoption
+        self.assertIn('startswith("Upstream adoption blocked:")', workflow)  # one issue per failure streak
+        self.assertIn("if: steps.adopt.outputs.adopted == 'true'", workflow) # and it closes on the next adoption
+
     def test_cursor_manifest_and_marketplaces_resolve(self):
         plugin = ROOT / 'plugins/shnitzel-mode'
         manifest = json.loads((plugin / '.cursor-plugin/plugin.json').read_text())

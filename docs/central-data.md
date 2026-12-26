@@ -22,13 +22,13 @@ Usage records carry a repository name only for repositories you list, so work re
 
 ```bash
 bin/shnitzel-repos add amitrintzler/shnitzel-mode   # one repository
-bin/shnitzel-repos add amitrintzler/*               # every repository of one owner
-bin/shnitzel-repos remove amitrintzler/*
+bin/shnitzel-repos add 'amitrintzler/*'             # every repository of one owner (quote the *)
+bin/shnitzel-repos remove 'amitrintzler/*'
 bin/shnitzel-repos                                  # the list, and whether this folder is recorded
 bin/shnitzel-cost --by repo                         # cost per repository
 ```
 
-The list lives in `~/.agents/shnitzel/repos.allow`, one entry per line. In a cloud environment, set `SHNITZEL_REPOS` (comma separated) in the setup script; `bin/cloud-setup.sh` writes it to that file, and the hook also reads the variable directly. Records written before 1.30.0, or by a computer that has not updated, carry no repository and cannot be matched to one later: the ledger never stored the folder.
+The list lives in `~/.agents/shnitzel/repos.allow`, one entry per line. In a cloud environment, set `SHNITZEL_REPOS` (comma separated) in the setup script; `bin/cloud-setup.sh` writes it to that file, and the hook also reads the variable directly. The repository comes from the session's working folder, so a session started in a parent folder that holds several repositories records none. Records written before 1.30.0, or by a computer that has not updated, carry no repository and cannot be matched to one later: the ledger never stored the folder.
 
 ## How it works
 

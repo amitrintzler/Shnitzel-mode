@@ -520,7 +520,8 @@ def repos(args):
     if args.change:
         bad = [n for n in args.names if not REPO_ENTRY.fullmatch(n)]
         if bad or not args.names:
-            print('Give owner/name or owner/*, for example amitrintzler/shnitzel-mode.', file=sys.stderr)
+            print("Give owner/name or 'owner/*' (quoted, so the shell leaves the * alone), "
+                  'for example amitrintzler/shnitzel-mode.', file=sys.stderr)
             return 2
         try:
             current = [line.strip() for line in path.read_text().splitlines()]
@@ -555,7 +556,7 @@ def main(argv=None):
     rep.add_argument('--json', action='store_true')
     rp = sub.add_parser('repos', help='show or change the repositories whose name may be recorded')
     rp.add_argument('change', nargs='?', choices=['add', 'remove'])
-    rp.add_argument('names', nargs='*', help='owner/name, or owner/* for every repository of that owner')
+    rp.add_argument('names', nargs='*', help="owner/name, or 'owner/*' (quoted) for every repository of that owner")
     args = parser.parse_args(argv)
     if args.action == 'hook':
         hook()

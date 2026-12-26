@@ -14,6 +14,7 @@ At claude.ai/code, open the environment menu, edit each cloud environment you us
 # Central data (docs/central-data.md): needs a network secret for this host; delete the line to keep data on the VM.
 export SHNITZEL_CENTRAL_URL=https://cloud.langfuse.com
 # Or, or as well, a git repository you own: export SHNITZEL_CENTRAL_GIT=https://github.com/<you>/shnitzel-data.git
+# Repositories whose name may be recorded (none unless listed): export SHNITZEL_REPOS=<you>/*
 ref=shnitzel-mode--v1.29.0
 dist="$HOME/.agents/shnitzel/dist/1.29.0"
 if [ ! -f "$dist/install.sh" ]; then

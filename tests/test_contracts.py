@@ -1021,6 +1021,28 @@ class UsageHookTests(unittest.TestCase):
             self.assertAlmostEqual(usage.price({**one, 'model': model}, table), expected, msg=model)
 
 
+    def test_repository_is_recorded_only_when_approved(self):
+        work = self.root / 'work'
+        subprocess.run(['git', 'init', '-q', str(work)], check=True)
+        subprocess.run(['git', '-C', str(work), 'remote', 'add', 'origin', 'ssh://github.com/Acme/Secret-Work.git'], check=True)
+        self.transcript.write_text(turn('r1', 3))
+        with patch.dict(os.environ, {'SHNITZEL_REPOS': ''}):
+            rows = self.run_hook(cwd=str(work))
+        self.assertNotIn('repo', rows[0])  # an empty list records no name and never asks git
+        self.assertIsNone(usage.approved_repo(str(work), {'amitrintzler/*'}))  # not on the list: nothing
+        self.assertEqual(usage.repo_of(str(work)), 'acme/secret-work')
+        (self.root / 'state/repos.allow').write_text('# mine\nacme/secret-work\n')
+        self.transcript.write_text(self.transcript.read_text() + turn('r2', 4))
+        rows = {r['event_id']: r for r in self.run_hook(cwd=str(work))}
+        self.assertEqual(rows['cc:r2']['repo'], 'acme/secret-work')
+        self.assertEqual(usage.approved_repo(str(work), {'acme/*'}), 'acme/secret-work')
+        self.assertIsNone(usage.approved_repo(str(self.root), {'acme/*'}))  # no remote, nothing recorded
+        result = subprocess.run([sys.executable, str(ROOT / 'bin/shnitzel-cost'), '--json', '--days', '0', '--by', 'repo'],
+                                capture_output=True, text=True, env={**os.environ}, check=True)
+        groups = json.loads(result.stdout)['groups']['repo']
+        self.assertEqual((groups['acme/secret-work']['calls'], groups['not recorded']['calls']), (1, 1))
+
+
 class UsageInstallTests(unittest.TestCase):
     def setUp(self):
         self.temp = tempfile.TemporaryDirectory()

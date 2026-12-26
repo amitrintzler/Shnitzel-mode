@@ -12,8 +12,23 @@ Exactly what the local ledger holds, and nothing more:
 - one trace per turn, named after the feature (`turn: bug-fix`), with the session id, effort tier, Shnitzel version, the runtime (`claude_code`) and where it ran (`mac`, `cloud`, `linux`, `windows`; never a host name);
 - one generation per model call: model, input, output, cache read and cache write tokens, and the estimated USD from [model-pricing.json](../plugins/shnitzel-mode/config/model-pricing.json);
 - one span per tool call: tool name, duration and whether it succeeded.
+- the repository (`owner/name`) of each call, only when it is on your approved list (see [Which repository](#which-repository)).
 
-Never prompts, code, file paths, tool input or output, or reasoning: the ledger never stores them, so they cannot be sent. Data leaves as OpenTelemetry traces over OTLP/HTTP JSON.
+Never prompts, code, file paths, tool input or output, reasoning, or the name of a repository you did not approve: the ledger never stores them, so they cannot be sent. Data leaves as OpenTelemetry traces over OTLP/HTTP JSON.
+
+## Which repository
+
+Usage records carry a repository name only for repositories you list, so work repositories stay out. The list is empty until you add to it, and while it is empty the hook does not even ask git. For a listed repository the hook reads only the folder's `origin` remote and records `owner/name`; for any other folder it records no repository at all, locally or at any destination.
+
+```bash
+bin/shnitzel-repos add amitrintzler/shnitzel-mode   # one repository
+bin/shnitzel-repos add amitrintzler/*               # every repository of one owner
+bin/shnitzel-repos remove amitrintzler/*
+bin/shnitzel-repos                                  # the list, and whether this folder is recorded
+bin/shnitzel-cost --by repo                         # cost per repository
+```
+
+The list lives in `~/.agents/shnitzel/repos.allow`, one entry per line. In a cloud environment, set `SHNITZEL_REPOS` (comma separated) in the setup script; `bin/cloud-setup.sh` writes it to that file, and the hook also reads the variable directly. Records written before 1.30.0, or by a computer that has not updated, carry no repository and cannot be matched to one later: the ledger never stored the folder.
 
 ## How it works
 

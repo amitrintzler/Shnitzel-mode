@@ -97,11 +97,12 @@ Risk overrides diff size, about 20% of an estimated budget is kept for verificat
 
 ## Cost and tracing
 
-In Claude Code, the plugin's Stop and SubagentStop hook reads the token counts Claude Code already writes to the session transcript and appends them to `~/.agents/shnitzel/usage/`, tagged with the active skill or command, pstack playbook, effort tier and model. It stores counts and those labels only, never prompts, code or tool output, and it never blocks a session.
+In Claude Code, the plugin's Stop and SubagentStop hook reads the token counts Claude Code already writes to the session transcript and appends them to `~/.agents/shnitzel/usage/`, tagged with the active skill or command, pstack playbook, effort tier and model, and the repository name only for repositories you approve with `bin/shnitzel-repos add`. It stores counts and those labels only, never prompts, code or tool output, and it never blocks a session.
 
 ```bash
 bin/shnitzel-cost                      # last 30 days, per feature and per effort tier
 bin/shnitzel-cost --by activity        # what the work did: shell, code change, a connector, web, chat
+bin/shnitzel-repos add owner/name      # approve a repository whose name may be recorded (--by repo)
 bin/shnitzel-trace turns               # recent turns: time, tokens, tool calls, how each ended
 bin/shnitzel-trace rate good           # or redo / bad, to label a turn for later learning
 bin/shnitzel-trace learn --by tier     # medians per tier, error rate and your ratings

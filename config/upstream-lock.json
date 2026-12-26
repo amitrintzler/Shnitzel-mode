@@ -2,8 +2,8 @@
   "version": 1,
   "port": {
     "repository": "michael-denyer/pstack-claude",
-    "tag": "v1.0.2",
-    "sha": "8c884415949b760d67671f030ee275be78cf7dbd"
+    "tag": "v1.0.3",
+    "sha": "7a08148e166b5a0f1596f831bfb7aa66234489c5"
   },
   "original": {
     "repository": "cursor/plugins",

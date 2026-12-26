@@ -242,6 +242,11 @@ class InstallerTests(unittest.TestCase):
         for where, text in texts.items():
             self.assertIn('`Shnitzel tier: <direct|focused|standard|deep>`', text, where)
             self.assertIn('rather than only answer', text, where)
+            # The mark must never land in output a program reads or the user publishes.
+            for kept_out in ('files', 'commits', 'messages you send', 'JSON or schema output', 'one-shot run'):
+                self.assertIn(kept_out, text, where)
+        skill = (ROOT / 'plugins/shnitzel-mode/skills/shnitzel-mode/SKILL.md').read_text()
+        self.assertIn('never in a file, commit, message you send, JSON or schema output', skill)
         for tier in ('direct', 'focused', 'standard', 'deep'):
             self.assertEqual(usage.TIER_MARK.search(f'Shnitzel tier: {tier}').group(1), tier)
 

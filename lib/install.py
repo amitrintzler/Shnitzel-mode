@@ -56,7 +56,7 @@ def usage_settings(text, add):
 def admission(skill, workflows, sheet):
     """The standing Shnitzel instruction. One text for every runtime; only the references differ."""
     return ('Shnitzel admission: answer ordinary questions directly. '
-            'When you take on work rather than only answer, write `Shnitzel tier: <direct|focused|standard|deep>` once on its own line before starting, so the usage report can see the choice. '
+            'In a chat with the user, when you take on work rather than only answer, write `Shnitzel tier: <direct|focused|standard|deep>` once on its own line before starting, so the usage report can see the choice. Leave it out of files, commits, messages you send, JSON or schema output, and any reply that a program or a one-shot run reads. '
             'For implementation show brief meaningful approaches unless the user already selected one. '
             'For a clear bounded reversible change this paragraph is sufficient: after the approach is selected, make the smallest change and verify its behavior. Do not read the full router or config for such focused work. Use no feature documents, delegates or unrequested commits. Risk overrides diff size. '
             'Honor explicit task authorization and host/repository permissions. Explicit hard caps require verified enforcement.\n'

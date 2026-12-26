@@ -16,7 +16,7 @@ Start with the outcome, not a playbook. Resolve this skill's real path; the dist
 
 ## Effort
 
-Once you choose a tier, write `Shnitzel tier: <direct|focused|standard|deep>` once on its own line; the usage report groups cost by it.
+Once you choose a tier, write `Shnitzel tier: <direct|focused|standard|deep>` once on its own line; the usage report groups cost by it. Write it only in a chat reply to the user, never in a file, commit, message you send, JSON or schema output, or a reply that a program or a one-shot run reads.
 
 **Focused:** bounded, reversible change with clear acceptance criteria. One agent, targeted reads, smallest change, relevant verification. Do not load the full pstack router, generate PRD/HLD documents, launch panels, create backup files beside tracked files, or commit just to satisfy ceremony. Git supplies recovery in a repository; outside one preserve recoverability without initializing repositories unsolicited.
 

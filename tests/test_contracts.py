@@ -235,6 +235,21 @@ class InstallerTests(unittest.TestCase):
         self.assertIn(shared, block)
         self.assertIn(shared, install.cursor_rule())
 
+    def test_every_always_on_text_asks_for_the_tier_mark_the_report_reads(self):
+        # Focused work never opens the router, so the mark is the only record of the choice.
+        texts = {'claude block': install.admission('', '', ''), 'cursor rule': install.cursor_rule(),
+                 'routing hook': (ROOT / 'plugins/shnitzel-mode/hooks/session-start-context.md').read_text()}
+        for where, text in texts.items():
+            self.assertIn('`Shnitzel tier: <direct|focused|standard|deep>`', text, where)
+            self.assertIn('rather than only answer', text, where)
+            # The mark must never land in output a program reads or the user publishes.
+            for kept_out in ('files', 'commits', 'messages you send', 'JSON or schema output', 'one-shot run'):
+                self.assertIn(kept_out, text, where)
+        skill = (ROOT / 'plugins/shnitzel-mode/skills/shnitzel-mode/SKILL.md').read_text()
+        self.assertIn('never in a file, commit, message you send, JSON or schema output', skill)
+        for tier in ('direct', 'focused', 'standard', 'deep'):
+            self.assertEqual(usage.TIER_MARK.search(f'Shnitzel tier: {tier}').group(1), tier)
+
 class DoctorTests(unittest.TestCase):
     def run_doctor(self, sheet_text=None):
         with tempfile.TemporaryDirectory() as temp:

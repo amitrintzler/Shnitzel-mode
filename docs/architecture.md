@@ -1,6 +1,6 @@
 # Architecture
 
-Current for Shnitzel 1.29.0. The engine is pinned to pstack-claude v0.9.185 (`9f54600`), whose own pin already carries original pstack 0.15.51 (`aa9d1df`, including `/no-prose`), so the three-way sync adds nothing over the port; `config/upstream-lock.json` is the record. The [1.3 review](architecture-review.md) is historical.
+Current for Shnitzel 1.30.0. The engine is pinned to pstack-claude v0.9.185 (`9f54600`), whose own pin already carries original pstack 0.15.51 (`aa9d1df`, including `/no-prose`), so the three-way sync adds nothing over the port; `config/upstream-lock.json` is the record. The [1.3 review](architecture-review.md) is historical.
 
 ## In one paragraph
 
@@ -41,7 +41,7 @@ flowchart TB
 
 ## Admission and effort
 
-The standing instruction is the only always-on routing text. It is self-sufficient for focused work, so a one-line fix does not read the router or the config. Before any implementation the user sees two numbered options and a recommendation (aim 60 to 80 words, maximum 120), unless they already chose an approach.
+The standing instruction is the only always-on routing text. It is self-sufficient for focused work, so a one-line fix does not read the router or the config. It asks for the one-line `Shnitzel tier:` mark on any work beyond an answer, in chat replies only (never in files, commits, sent messages, JSON or schema output, or output a program or one-shot run reads), so the usage report sees the choice for focused work too, which never opens the router. Keeping the mark out of such output depends on the model following that sentence: no documented hook field marks a one-shot run, and a checkout install's block is static text. Before any implementation the user sees two numbered options and a recommendation (aim 60 to 80 words, maximum 120), unless they already chose an approach.
 
 | Tier | Delegates | Documents | pstack router | Recommended effort |
 | --- | --- | --- | --- | --- |
@@ -162,7 +162,7 @@ flowchart LR
 
 ## Session hook
 
-A Claude Code marketplace install brings pstack as a plugin dependency, listed in Shnitzel's own marketplace at the port release in `config/upstream-lock.json`, so the engine it runs is the one the lock tests, with no local build. Shnitzel's SessionStart routing hook (`scripts/routing.py`, about 135 tokens on start, resume, clear and compact) gives the standing instruction; it stays silent when a checkout install already wrote it into `~/.claude/CLAUDE.md`. If pstack's own hook runs too, the injected text says Shnitzel admission comes first; `/setup-shnitzel-mode` can turn pstack's off. Shnitzel's hooks are declared in the Claude Code manifest only; the Codex and Cursor manifests ship none, which also keeps the Codex manifest eligible for OpenAI's directory ([publishing.md](publishing.md)). See [hooks/README.md](../plugins/shnitzel-mode/hooks/README.md).
+A Claude Code marketplace install brings pstack as a plugin dependency, listed in Shnitzel's own marketplace at the port release in `config/upstream-lock.json`, so the engine it runs is the one the lock tests, with no local build. Shnitzel's SessionStart routing hook (`scripts/routing.py`, about 215 tokens on start, resume, clear and compact) gives the standing instruction; it stays silent when a checkout install already wrote it into `~/.claude/CLAUDE.md`. If pstack's own hook runs too, the injected text says Shnitzel admission comes first; `/setup-shnitzel-mode` can turn pstack's off. Shnitzel's hooks are declared in the Claude Code manifest only; the Codex and Cursor manifests ship none, which also keeps the Codex manifest eligible for OpenAI's directory ([publishing.md](publishing.md)). See [hooks/README.md](../plugins/shnitzel-mode/hooks/README.md).
 
 ## Budgets
 

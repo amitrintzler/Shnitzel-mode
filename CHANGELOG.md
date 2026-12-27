@@ -1,3 +1,11 @@
+# 1.30.0
+
+Released automatically from the changes merged since 1.29.0:
+
+- feat(routing): ask for the tier mark on any work, kept to chat replies (#18) (`288a53f`)
+
+Shipping files changed: `lib/install.py`, `plugins/shnitzel-mode/hooks/README.md`, `plugins/shnitzel-mode/hooks/session-start-context.md`, `plugins/shnitzel-mode/rules/shnitzel-mode.mdc`, `plugins/shnitzel-mode/scripts/routing.py`, `plugins/shnitzel-mode/skills/shnitzel-mode/SKILL.md`.
+
 # 1.29.0
 
 Released automatically from the changes merged since 1.28.0:

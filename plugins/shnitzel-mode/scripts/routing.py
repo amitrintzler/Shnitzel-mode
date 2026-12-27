@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Claude Code SessionStart hook: give the session Shnitzel's short routing instruction (about 135 tokens).
+"""Claude Code SessionStart hook: give the session Shnitzel's short routing instruction (about 215 tokens).
 
 Prints nothing when the instruction is already in ~/.claude/CLAUDE.md (a checkout install writes it there),
 or when routing is turned off with SHNITZEL_ROUTING=off or ~/.agents/shnitzel/routing.off.

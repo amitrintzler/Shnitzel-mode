@@ -1,0 +1,10 @@
+{
+  "version": 1,
+  "arms": ["plain", "pstack", "shnitzel"],
+  "tasks": [
+    {"id": "T1", "kind": "direct", "fixture": "fixtures/T1", "estimate_tokens": 50000,
+     "prompt": "Without editing anything: what does `python -m invcli report` do when the inventory file is missing? Answer in at most 80 words."},
+    {"id": "T2", "kind": "focused", "fixture": "fixtures/T2", "estimate_tokens": 60000,
+     "prompt": "In app.js the save button label is misspelled as 'Savee'. Change it to 'Save'. Approach already chosen: edit that one string, nothing else, no commit."}
+  ]
+}

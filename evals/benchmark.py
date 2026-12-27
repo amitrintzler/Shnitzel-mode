@@ -34,7 +34,8 @@ RESULTS = ROOT / 'evals/.benchmark-results'
 sys.path.insert(0, str(ROOT / 'lib'))
 import install  # noqa: E402
 
-AUTH_VARS = ('CLAUDE_CODE_OAUTH_TOKEN', 'ANTHROPIC_API_KEY')
+AUTH_VARS = {'oauth_token': 'CLAUDE_CODE_OAUTH_TOKEN', 'api_key': 'ANTHROPIC_API_KEY'}
+RULES = ('CLAUDE.md', 'CLAUDE.local.md', 'AGENTS.md', '.claude', '.mcp.json')
 PASS_VARS = ('PATH', 'LANG', 'LC_ALL', 'TERM', 'TMPDIR', 'SSL_CERT_FILE', 'NODE_EXTRA_CA_CERTS',
              'HTTPS_PROXY', 'HTTP_PROXY', 'NO_PROXY', 'https_proxy', 'http_proxy', 'no_proxy')
 MANAGED = [Path('/etc/claude-code/managed-settings.json'),
@@ -93,8 +94,14 @@ def model_sheet(hook):
     return '\n'.join(lines) + f'\ndefault effort: session\nsession hook: {hook}\n'
 
 
-def arm_setup(arm, parent, engine):
-    """Build one arm's isolated home. Returns (env, extra claude flags)."""
+def auth_kind(choice=None):
+    """Which one login the arms get: the asked kind, else the subscription token, else an API key."""
+    kinds = [choice] if choice else list(AUTH_VARS)
+    return next((k for k in kinds if AUTH_VARS[k] in os.environ), None)
+
+
+def arm_setup(arm, parent, engine, auth=None):
+    """Build one arm's isolated home. Returns (env, extra claude flags). Only one login is passed on."""
     home = Path(parent) / f'home-{arm}'
     config, state = home / '.claude', home / '.agents/shnitzel'
     config.mkdir(parents=True)
@@ -106,7 +113,9 @@ def arm_setup(arm, parent, engine):
     elif arm == 'shnitzel':
         with config_dir(config):
             install.install(home, ['claude'], apply=True, engine=Path(engine))
-    env = {k: os.environ[k] for k in PASS_VARS + AUTH_VARS if k in os.environ}
+    env = {k: os.environ[k] for k in PASS_VARS if k in os.environ}
+    if auth:
+        env[AUTH_VARS[auth]] = os.environ[AUTH_VARS[auth]]
     env.update(HOME=str(home), CLAUDE_CONFIG_DIR=str(config), SHNITZEL_STATE=str(state), SHNITZEL_CENTRAL='off')
     return env, flags
 
@@ -115,9 +124,13 @@ def contamination(arm, env, flags, ws):
     """Everything that would make this arm load what it should not. Empty list means clean."""
     problems = []
     home, config = Path(env['HOME']), Path(env['CLAUDE_CONFIG_DIR'])
-    for name in ('CLAUDE.md', 'AGENTS.md', '.claude', '.mcp.json'):
-        if (Path(ws) / name).exists():
-            problems.append(f'workspace has {name}')
+    # Claude Code also reads rules files in every folder above the workspace.
+    for folder in [Path(ws).resolve(), *Path(ws).resolve().parents]:
+        for name in RULES:
+            if (folder / name).exists() and folder != home:
+                problems.append('workspace has ' + name if folder == Path(ws).resolve() else f'{name} above the workspace in {folder}')
+    if sum(1 for k in AUTH_VARS.values() if k in env) > 1:
+        problems.append('more than one login passed on')
     for path in MANAGED:
         if path.exists() and any(w in path.read_text().lower() for w in ('shnitzel', 'pstack', 'poteto')):
             problems.append(f'managed settings mention Shnitzel or pstack: {path}')
@@ -144,8 +157,8 @@ def contamination(arm, env, flags, ws):
         problems.append('pstack arm: no pstack plugin at ' + flags[1])
     if arm == 'plain' and (flags or (config / 'plugins').exists() or (config / 'skills').exists()):
         problems.append('plain arm loads plugins or skills')
-    leaked = [k for k in env if k.startswith(('SHNITZEL_', 'CLAUDE_')) and k not in
-              ('SHNITZEL_STATE', 'SHNITZEL_CENTRAL', 'CLAUDE_CONFIG_DIR', 'CLAUDE_CODE_OAUTH_TOKEN')]
+    leaked = [k for k in env if k.startswith(('SHNITZEL_', 'CLAUDE_', 'ANTHROPIC_')) and k not in
+              ('SHNITZEL_STATE', 'SHNITZEL_CENTRAL', 'CLAUDE_CONFIG_DIR', *AUTH_VARS.values())]
     problems += [f'inherited variable {k}' for k in leaked]
     return problems
 
@@ -244,6 +257,7 @@ def main(argv=None):
     parser.add_argument('--budget', type=int, default=600000, help='stop before a run that could pass this many tokens')
     parser.add_argument('--seed', type=int, default=7)
     parser.add_argument('--timeout', type=int, default=1800)
+    parser.add_argument('--auth', choices=sorted(AUTH_VARS), help='which login to pass on when both are set')
     args = parser.parse_args(argv)
     spec = manifest()
     tasks = [t for t in spec['tasks'] if t['id'] in args.tasks.split(',')]
@@ -258,18 +272,17 @@ def main(argv=None):
         print(f'engine not found at {args.engine}; build it with bin/cloud-setup.sh or pass --engine')
         return 2
     with tempfile.TemporaryDirectory(prefix='shnitzel-bench-') as temp:
-        setups, problems = {}, []
+        auth = auth_kind(args.auth)
+        problems = []
         for arm in arms:
-            env, flags = arm_setup(arm, temp, args.engine)
-            ws = workspace(tasks[0], Path(temp) / f'check-{arm}')
-            setups[arm] = (env, flags)
+            env, flags = arm_setup(arm, Path(temp) / 'check', args.engine, auth)
+            ws = workspace(tasks[0], Path(temp) / f'check/ws-{arm}')
             found = contamination(arm, env, flags, ws)
             problems += found
             print(f'  {arm:<8} {"clean" if not found else "; ".join(found)}')
         if problems:
             print('stopped: an arm is contaminated, nothing was run')
             return 3
-        auth = next((k for k in AUTH_VARS if k in os.environ), None)
         print(f'  auth: {auth or "none (set CLAUDE_CODE_OAUTH_TOKEN or ANTHROPIC_API_KEY)"}')
         if not args.run:
             for repeat, task, arm in order:
@@ -279,7 +292,7 @@ def main(argv=None):
         if not auth:
             print('stopped: no authentication for the isolated arms')
             return 4
-        version = claude_version(setups[arms[0]][0])
+        version = claude_version(arm_setup(arms[0], Path(temp) / 'version', args.engine, auth)[0])
         RESULTS.mkdir(exist_ok=True)
         out = RESULTS / f'pilot-{datetime.now(timezone.utc).strftime("%Y%m%dT%H%M%SZ")}.jsonl'
         spent = 0
@@ -287,10 +300,17 @@ def main(argv=None):
             if spent + task['estimate_tokens'] > args.budget:
                 print(f'budget stop before {task["id"]} {arm}: {spent:,} spent')
                 break
-            env, flags = setups[arm]
-            ws = workspace(task, Path(temp) / f'run-{arm}')
+            # A fresh home and workspace per run: nothing one run writes can reach the next, and the
+            # transcript read for skills_loaded is this run's alone.
+            slot = Path(temp) / f'run-{len(list(Path(temp).glob("run-*")))}'
+            env, flags = arm_setup(arm, slot, args.engine, auth)
+            ws = workspace(task, slot)
+            found = contamination(arm, env, flags, ws)
+            if found:
+                print(f'stopped before {task["id"]} {arm}: ' + '; '.join(found))
+                return 3
             row = run_one(task, arm, env, flags, ws, args.model, args.timeout)
-            row.update(task=task['id'], arm=arm, repeat=repeat + 1, model=args.model, claude_version=version,
+            row.update(task=task['id'], arm=arm, repeat=repeat + 1, model=args.model, claude_version=version, auth=auth,
                        prompt_sha=hashlib.sha256(task['prompt'].encode()).hexdigest()[:16],
                        fixture_sha=tree_sha(BENCH / task['fixture']), gates=gates(task, ws, row['answer']),
                        at=datetime.now(timezone.utc).isoformat(timespec='seconds'))

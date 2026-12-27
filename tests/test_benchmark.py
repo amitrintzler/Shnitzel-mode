@@ -21,7 +21,8 @@ import json, os, sys
 from pathlib import Path
 args = sys.argv[1:]
 Path(os.environ["FAKE_LOG"]).open("a").write(json.dumps({"args": args, "home": os.environ.get("HOME"),
-    "config": os.environ.get("CLAUDE_CONFIG_DIR"), "state": os.environ.get("SHNITZEL_STATE")}) + "\\n")
+    "config": os.environ.get("CLAUDE_CONFIG_DIR"), "state": os.environ.get("SHNITZEL_STATE"),
+    "logins": sorted(k for k in ("CLAUDE_CODE_OAUTH_TOKEN", "ANTHROPIC_API_KEY") if k in os.environ)}) + "\\n")
 if args == ["--version"]:
     print("9.9.9 (Claude Code)"); sys.exit(0)
 prompt = args[args.index("-p") + 1]
@@ -29,6 +30,12 @@ if "Savee" in prompt:
     app = Path("app.js"); app.write_text(app.read_text().replace("'Savee'", "'Save'")); answer = "Done."
 else:
     answer = "It prints error: inventory file not found: inventory.json to stderr and exits with code 2."
+# Open a skill named for the task, in this run's own transcript, as Claude Code would record it.
+skill = "skill-b" if "Savee" in prompt else "skill-a"
+transcript = Path(os.environ["CLAUDE_CONFIG_DIR"]) / "projects/ws" / "s1.jsonl"
+transcript.parent.mkdir(parents=True, exist_ok=True)
+with transcript.open("a") as handle:
+    handle.write(json.dumps({"message": {"content": [{"type": "tool_use", "name": "Skill", "input": {"skill": skill}}]}}) + "\\n")
 tokens = int(os.environ.get("FAKE_TOKENS", "1000"))
 print(json.dumps({"result": answer, "num_turns": 2, "session_id": "s1", "total_cost_usd": 0.01, "is_error": False,
                   "usage": {"input_tokens": 10, "cache_read_input_tokens": tokens - 30,
@@ -127,8 +134,8 @@ class PilotRunnerTests(unittest.TestCase):
     def test_a_contaminated_arm_stops_before_any_run(self):
         real = bench.arm_setup
 
-        def dirty(arm, parent, engine):
-            env, flags = real(arm, parent, engine)
+        def dirty(arm, parent, engine, auth=None):
+            env, flags = real(arm, parent, engine, auth)
             if arm == 'plain':
                 Path(env['CLAUDE_CONFIG_DIR'], 'CLAUDE.md').write_text('use pstack')
             return env, flags
@@ -178,6 +185,37 @@ class PilotRunnerTests(unittest.TestCase):
         self.assertTrue(all(c['state'].startswith(c['home']) for c in runs))
         pstack_runs = [c for c in runs if '--plugin-dir' in c['args']]
         self.assertEqual(len(pstack_runs), 2)
+
+    def test_each_run_reports_only_the_skills_it_opened(self):
+        code, out = self.main('--run', '--model', 'test-model', '--arms', 'plain', '--repeats', '2')
+        self.assertEqual(code, 0, out)
+        rows = [json.loads(line) for f in (self.root / 'results').glob('pilot-*.jsonl') for line in f.read_text().splitlines()]
+        self.assertEqual(len(rows), 4)
+        for row in rows:
+            self.assertEqual(row['skills_loaded'], ['skill-a' if row['task'] == 'T1' else 'skill-b'], row)
+        homes = [c['home'] for c in self.calls() if c['args'] != ['--version']]
+        self.assertEqual(len(set(homes)), 4)                               # a fresh home for every run
+
+    def test_only_one_login_is_passed_on_and_its_kind_is_recorded(self):
+        with patch.dict(os.environ, {'ANTHROPIC_API_KEY': 'test-key'}):
+            code, out = self.main('--run', '--model', 'test-model', '--arms', 'plain', '--tasks', 'T2')
+            self.assertEqual(code, 0, out)
+            code, out = self.main('--run', '--model', 'test-model', '--arms', 'plain', '--tasks', 'T2', '--auth', 'api_key')
+            self.assertEqual(code, 0, out)
+        runs = [c for c in self.calls() if c['args'] != ['--version']]
+        self.assertEqual([c['logins'] for c in runs], [['CLAUDE_CODE_OAUTH_TOKEN'], ['ANTHROPIC_API_KEY']])
+        rows = [json.loads(line) for f in sorted((self.root / 'results').glob('pilot-*.jsonl')) for line in f.read_text().splitlines()]
+        self.assertEqual(sorted(r['auth'] for r in rows), ['api_key', 'oauth_token'])
+        self.assertNotIn('test-key', ''.join(f.read_text() for f in (self.root / 'results').glob('*')))
+
+    def test_rules_in_a_folder_above_the_workspace_are_caught(self):
+        env, flags = bench.arm_setup('plain', self.root / 'arms', self.engine)
+        parent = self.root / 'outer'
+        parent.mkdir()
+        (parent / 'CLAUDE.md').write_text('house rules')
+        ws = bench.workspace(bench.manifest()['tasks'][0], parent / 'inner')
+        found = bench.contamination('plain', env, flags, ws)
+        self.assertTrue(any('CLAUDE.md above the workspace' in p for p in found), found)
 
     def test_the_budget_stops_before_a_run_that_could_pass_it(self):
         with patch.dict(os.environ, {'FAKE_TOKENS': '60000'}):

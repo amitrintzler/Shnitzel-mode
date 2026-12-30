@@ -9,7 +9,7 @@
       "name": "shnitzel-mode",
       "source": "./plugins/shnitzel-mode",
       "description": "Effort-aware admission over pinned current pstack, runtime-specific model roles and observable budgets.",
-      "version": "1.30.0",
+      "version": "1.31.0",
       "author": {
         "name": "Amit Rintzler"
       },
@@ -21,8 +21,8 @@
         "source": "git-subdir",
         "url": "https://github.com/michael-denyer/pstack-claude.git",
         "path": "plugins/pstack",
-        "ref": "v1.0.3",
-        "sha": "7a08148e166b5a0f1596f831bfb7aa66234489c5"
+        "ref": "v1.0.4",
+        "sha": "eeeed4acaf1d6b6cf4680b48c3d1510f659b8a68"
       },
       "description": "pstack, Lauren Tan's agent workflows, in Michael Denyer's Claude Code port, at the exact release Shnitzel is tested against. Installed with Shnitzel as its engine.",
       "author": {

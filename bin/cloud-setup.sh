@@ -58,6 +58,12 @@ case "${SHNITZEL_CENTRAL_URL:-}" in
   "") ;;
   *) log "SHNITZEL_CENTRAL_URL must start with https://; central data stays off" ;;
 esac
+# SHNITZEL_REPOS (owner/name or owner/*, comma separated) is the list of repositories whose name the
+# usage hook may record; every other folder is recorded with no repository name.
+if [ -n "${SHNITZEL_REPOS:-}" ]; then
+  # tr, not word splitting, so an owner/* entry is never expanded against the current folder
+  mkdir -p "${SHNITZEL_STATE:-$HOME/.agents/shnitzel}" && printf '%s\n' "$SHNITZEL_REPOS" | tr ', ' '\n\n' | grep -v '^$' > "${SHNITZEL_STATE:-$HOME/.agents/shnitzel}/repos.allow"
+fi
 case "${SHNITZEL_CENTRAL_GIT:-}" in
   "") ;;
   *) mkdir -p "$central_dir" && printf '%s\n%s\n' "$SHNITZEL_CENTRAL_GIT" "${SHNITZEL_CENTRAL_GIT_BRANCH:-main}" > "$central_dir/git-remote" ;;

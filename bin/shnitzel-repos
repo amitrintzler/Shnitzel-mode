@@ -1,0 +1,7 @@
+#!/usr/bin/env python3
+"""Show or change the repositories whose name the usage hook may record (repos.allow)."""
+import runpy
+import sys
+from pathlib import Path
+sys.argv[1:1] = ['repos']
+runpy.run_path(str(Path(__file__).resolve().parents[1] / 'plugins/shnitzel-mode/scripts/usage.py'), run_name='__main__')

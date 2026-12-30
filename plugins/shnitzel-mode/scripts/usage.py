@@ -18,6 +18,7 @@ import json
 import os
 from pathlib import Path
 import re
+import subprocess
 import sys
 
 try:
@@ -36,6 +37,49 @@ PLAYBOOK_FILE = re.compile(r'/playbooks/([\w.-]+)\.md$')
 
 def state_dir():
     return Path(os.environ.get('SHNITZEL_STATE') or Path.home() / '.agents/shnitzel') / 'usage'
+
+
+REMOTE = re.compile(r'[:/]([\w.-]+)/([\w.-]+?)(?:\.git)?/?$')
+REPO_ENTRY = re.compile(r'[\w.-]+/(?:[\w.-]+|\*)')
+
+
+def repos_file():
+    return state_dir().parent / 'repos.allow'
+
+
+def allowed_repos():
+    """The repositories whose name may be recorded: repos.allow plus SHNITZEL_REPOS. Empty means none."""
+    entries = []
+    try:
+        entries += repos_file().read_text().split()
+    except OSError:
+        pass
+    entries += re.split(r'[\s,]+', os.environ.get('SHNITZEL_REPOS', ''))
+    return {e.lower() for e in entries if not e.startswith('#') and REPO_ENTRY.fullmatch(e)}
+
+
+def repo_of(cwd):
+    """owner/name from the folder's origin remote, or None. Only the remote URL is read."""
+    if not cwd or not Path(cwd).is_dir():
+        return None
+    try:
+        url = subprocess.run(['git', '-C', str(cwd), 'config', '--get', 'remote.origin.url'], capture_output=True,
+                             text=True, timeout=2).stdout.strip()
+    except (OSError, subprocess.SubprocessError):
+        return None
+    found = REMOTE.search(url)
+    return f'{found.group(1)}/{found.group(2)}'.lower() if found else None
+
+
+def approved_repo(cwd, allowed=None):
+    """The repository name to record, only when it is on the approved list; None for every other folder."""
+    allowed = allowed_repos() if allowed is None else allowed
+    if not allowed:
+        return None  # nothing approved: git is not even asked
+    repo = repo_of(cwd)
+    if repo and (repo in allowed or repo.split('/')[0] + '/*' in allowed):
+        return repo
+    return None
 
 
 def disabled():
@@ -257,6 +301,10 @@ def hook(stdin=sys.stdin):
             for path in agents:
                 more, _ = scan(path, session, ctx, True, cursors, spans)
                 events += more
+            repo = approved_repo(payload.get('cwd'))
+            if repo:
+                for row in events + spans:
+                    row['repo'] = repo
             if events:
                 ledger = base / ('ledger-' + datetime.now(timezone.utc).strftime('%Y-%m') + '.jsonl')
                 with ledger.open('a') as out:
@@ -386,6 +434,8 @@ def group(rows, key, table):
         name = row.get(key)
         if key == 'tier':
             name = name or 'not stated'
+        elif key == 'repo':
+            name = name or 'not recorded'
         elif key == 'subagent':
             name = 'subagent' if name else 'main'
         name = str(name or 'none')
@@ -448,7 +498,7 @@ def report(args):
     print(f'Shnitzel usage, {period}: {len(rows)} measured model calls from Claude Code.')
     print(f"Tokens are measured. USD is an API-price estimate from model-pricing.json (prices as of {table['as_of']}), "
           'not a bill; on a subscription plan you are not charged per token.')
-    titles = {'feature': 'feature', 'activity': 'activity', 'tier': 'effort tier', 'model': 'model', 'playbook': 'playbook',
+    titles = {'feature': 'feature', 'activity': 'activity', 'repo': 'repository', 'tier': 'effort tier', 'model': 'model', 'playbook': 'playbook',
               'subagent': 'agent', 'session_id': 'session'}
     for key in args.by:
         print('\n' + table_text(titles.get(key, key), groups[key]))
@@ -457,8 +507,40 @@ def report(args):
     if 'feature' in args.by and any(name.startswith('no skill: ') for name in groups['feature']):
         print("'no skill: ...' rows: turns that loaded no Shnitzel or pstack skill, named by the tools they ran "
               '(connector = an MCP server, chat = no tools).')
+    if 'repo' in args.by and 'not recorded' in groups['repo']:
+        print("'not recorded' repository: not on your approved list (repos.allow or SHNITZEL_REPOS), no git remote, "
+              'or recorded before 1.30.0; `bin/shnitzel-repos` shows the list.')
     if 'tier' in args.by:
         print("'not stated' tier: the turn named no tier (Direct and Focused work usually never opens the router).")
+    return 0
+
+
+def repos(args):
+    path = repos_file()
+    if args.change:
+        bad = [n for n in args.names if not REPO_ENTRY.fullmatch(n)]
+        if bad or not args.names:
+            print("Give owner/name or 'owner/*' (quoted, so the shell leaves the * alone), "
+                  'for example amitrintzler/shnitzel-mode.', file=sys.stderr)
+            return 2
+        try:
+            current = [line.strip() for line in path.read_text().splitlines()]
+        except OSError:
+            current = []
+        names = [n.lower() for n in args.names]
+        if args.change == 'add':
+            current += [n for n in names if n not in current]
+        else:
+            current = [line for line in current if line.lower() not in names]
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_text(''.join(line + '\n' for line in current if line))
+    allowed = allowed_repos()
+    print(f'Approved list: {path}' + (' (plus SHNITZEL_REPOS)' if os.environ.get('SHNITZEL_REPOS') else ''))
+    print('\n'.join('  ' + n for n in sorted(allowed)) or '  (empty: no repository name is recorded)')
+    here = repo_of(os.getcwd())
+    if here:
+        state = 'recorded' if approved_repo(os.getcwd(), allowed) else 'not recorded'
+        print(f'This folder: {here}, {state}.')
     return 0
 
 
@@ -470,13 +552,18 @@ def main(argv=None):
     rep.add_argument('--days', type=int, default=30, help='0 for all time (default 30)')
     rep.add_argument('--session')
     rep.add_argument('--by', default='feature,tier', type=lambda s: [p for p in s.split(',') if p],
-                     help='comma list of feature, activity, tier, model, playbook, subagent, session_id, where (central reports)')
+                     help='comma list of feature, activity, repo, tier, model, playbook, subagent, session_id, where (central reports)')
     rep.add_argument('--json', action='store_true')
+    rp = sub.add_parser('repos', help='show or change the repositories whose name may be recorded')
+    rp.add_argument('change', nargs='?', choices=['add', 'remove'])
+    rp.add_argument('names', nargs='*', help="owner/name, or 'owner/*' (quoted) for every repository of that owner")
     args = parser.parse_args(argv)
     if args.action == 'hook':
         hook()
         return 0
-    bad = set(args.by) - {'feature', 'activity', 'tier', 'model', 'playbook', 'subagent', 'session_id', 'where'}
+    if args.action == 'repos':
+        return repos(args)
+    bad = set(args.by) - {'feature', 'activity', 'repo', 'tier', 'model', 'playbook', 'subagent', 'session_id', 'where'}
     if bad:
         parser.error('unknown --by: ' + ', '.join(sorted(bad)))
     return report(args)

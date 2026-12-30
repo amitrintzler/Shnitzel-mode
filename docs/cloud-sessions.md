@@ -11,6 +11,7 @@ At claude.ai/code, open the environment menu, edit each cloud environment you us
 ```bash
 #!/bin/bash
 # Shnitzel mode in every cloud session that uses this environment.
+# Repositories whose name may be recorded (none unless listed): export SHNITZEL_REPOS='<you>/*'
 # Central data (docs/central-data.md): needs a network secret for this host; delete the line to keep data on the VM.
 export SHNITZEL_CENTRAL_URL=https://cloud.langfuse.com
 # Or, or as well, a git repository you own: export SHNITZEL_CENTRAL_GIT=https://github.com/<you>/shnitzel-data.git

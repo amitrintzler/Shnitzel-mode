@@ -224,6 +224,7 @@ def to_spans(records, pricing, price, origin, release):
                           'langfuse.observation.usage_details': json.dumps(usage),
                           'langfuse.observation.metadata.subagent': bool(row.get('subagent')),
                           'langfuse.observation.metadata.playbook': row.get('playbook') or 'none',
+                          'langfuse.observation.metadata.repo': row.get('repo') or 'not recorded',
                           'shnitzel.subagent': bool(row.get('subagent'))})
             cost = price(row, pricing) if pricing else None
             if cost is not None:

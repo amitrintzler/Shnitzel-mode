@@ -1,3 +1,14 @@
+# 1.31.0
+
+Released automatically from the changes merged since 1.30.0:
+
+- feat(engine): pstack-claude v1.0.4 on original pstack 0.15.51 (`2135d10`)
+- feat(evals): pilot runner for plain Claude Code, pstack and Shnitzel (#19) (`7e51c32`)
+
+Engine: pstack-claude v1.0.4 on original pstack 0.15.51.
+
+Shipping files changed: `.claude-plugin/marketplace.json`, `config/upstream-lock.json`.
+
 # 1.30.0
 
 Released automatically from the changes merged since 1.29.0:
